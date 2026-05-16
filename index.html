@@ -531,10 +531,10 @@
       </div>
       <div class="sb-stats" id="sb-stats"></div>
       <div class="sb-tabs">
-        <button class="sb-tab active" data-view="tags">Tags</button>
-        <button class="sb-tab" data-view="timeline">Timeline</button>
-        <button class="sb-tab" data-view="actions">Actions</button>
+        <button class="sb-tab active" data-view="actions">Actions</button>
         <button class="sb-tab" data-view="daily">Daily</button>
+        <button class="sb-tab" data-view="tags">Tags</button>
+        <button class="sb-tab" data-view="timeline">Timeline</button>
       </div>
     </div>
     <div class="sb-body" id="sb-body"></div>
@@ -3375,7 +3375,7 @@ function toggleActionDone(item) {
 }
 
 /* ── Sidebar / Outline ── */
-let sidebarView = 'tags';
+let sidebarView = 'actions';
 let collapsedGroups = new Set();
 let globalActionsMode = false;
 
