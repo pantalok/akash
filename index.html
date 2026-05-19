@@ -942,6 +942,7 @@ $('hub-open-folder-btn').addEventListener('click', async () => {
 
 
 async function bootCanvas(selectedStorage) {
+  clearTimeout(saveTimer);
   storage = selectedStorage; hubUI.classList.remove('visible'); appUI.style.display = 'block';
   world.innerHTML = ''; itemElements.clear(); state.selectedIds.clear();
   $('workspace-name').textContent = storage.dir.name;
@@ -962,6 +963,7 @@ async function bootCanvas(selectedStorage) {
 /* ── Phase 1: Canvas Switcher ── */
 
 async function switchToCanvas(proj) {
+  clearTimeout(saveTimer);
   if (storage) await storage.saveCanvas(state);
   try {
     const perm = await proj.handle.queryPermission({ mode: 'readwrite' });
