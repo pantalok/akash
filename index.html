@@ -125,11 +125,14 @@
   /* Handles */
   .handles { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }
   .item.selected .handles { opacity: 1; }
-  .handle { position: absolute; width: 9px; height: 9px; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 50%; pointer-events: auto; z-index: 11; }
-  .handle.nw { top: -6px; left: -6px; cursor: nwse-resize; } .handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
-  .handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; } .handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
-  .handle.n { top: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; } .handle.s { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
-  .handle.w { left: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; } .handle.e { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  /* 22px transparent hit box (easy to grab); counter-scaled by --hz so both the hit area and the visible dot stay a constant on-screen size at any zoom. */
+  .handle { position: absolute; width: 22px; height: 22px; pointer-events: auto; z-index: 11; display: flex; align-items: center; justify-content: center; transform: scale(var(--hz, 1)); }
+  .handle::after { content: ''; width: 9px; height: 9px; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 50%; transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease; }
+  .handle:hover::after { transform: scale(1.6); background: var(--accent); border-color: var(--accent); }
+  .handle.nw { top: -11px; left: -11px; cursor: nwse-resize; } .handle.ne { top: -11px; right: -11px; cursor: nesw-resize; }
+  .handle.sw { bottom: -11px; left: -11px; cursor: nesw-resize; } .handle.se { bottom: -11px; right: -11px; cursor: nwse-resize; }
+  .handle.n { top: -11px; left: 50%; transform: translateX(-50%) scale(var(--hz, 1)); cursor: ns-resize; } .handle.s { bottom: -11px; left: 50%; transform: translateX(-50%) scale(var(--hz, 1)); cursor: ns-resize; }
+  .handle.w { left: -11px; top: 50%; transform: translateY(-50%) scale(var(--hz, 1)); cursor: ew-resize; } .handle.e { right: -11px; top: 50%; transform: translateY(-50%) scale(var(--hz, 1)); cursor: ew-resize; }
   .item-tags { position: absolute; top: calc(100% + 8px); left: 0; display: flex; gap: 4px; flex-wrap: wrap; max-width: 100%; pointer-events: none; }
   .tag-chip { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 500; padding: 4px 10px; background: var(--ink); color: var(--bg); border-radius: 999px; letter-spacing: 0.04em; text-transform: lowercase; }
   .tag-chip.tag-p1 { background: #c0392b; }
@@ -293,6 +296,7 @@
   .search-result:hover, .search-result.active { background: var(--bg-deep); }
   .search-result-icon { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
   .search-result-text { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .search-result-text mark { background: rgba(240, 200, 60, 0.45); color: inherit; border-radius: 2px; padding: 0 1px; }
   
   .btn { padding: 7px 14px; border: none; background: transparent; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); transition: background 0.12s, color 0.12s; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .btn:hover { background: rgba(27,26,23,0.06); } .btn:active { background: rgba(27,26,23,0.1); }
@@ -325,6 +329,9 @@
   /* Indicators */
   #zoom-indicator { position: fixed; bottom: 24px; right: 24px; z-index: 100; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border-radius: 10px; box-shadow: var(--shadow-sm); }
   #zoom-indicator .zoom-display { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); padding: 0 8px; min-width: 56px; text-align: center; }
+  #minimap-wrap { position: fixed; bottom: 72px; right: 24px; z-index: 100; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-sm); padding: 4px; line-height: 0; }
+  #minimap-wrap.hidden { display: none; }
+  #minimap { width: 200px; height: 140px; display: block; border-radius: 6px; cursor: pointer; }
   
   /* Help Box */
   #help-box { position: fixed; bottom: 24px; left: 24px; z-index: 100; max-width: 280px; transition: transform 0.2s ease, opacity 0.2s ease; }
@@ -703,6 +710,12 @@
     <button class="btn icon-btn" id="zoom-in"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 3v6M3 6h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     <div class="divider"></div>
     <button class="btn icon-btn" id="zoom-reset"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="1.4"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn" id="minimap-toggle" title="Toggle minimap (M)"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="3.5" y="3.5" width="3.5" height="3" stroke="currentColor" stroke-width="1"/></svg></button>
+  </div>
+
+  <div id="minimap-wrap" title="Click or drag to navigate">
+    <canvas id="minimap" width="200" height="140"></canvas>
   </div>
 
   <div id="frame-context-menu">
@@ -885,6 +898,8 @@ window.addEventListener('mousemove', (e) => { mousePos.x = e.clientX; mousePos.y
 
 const $ = (id) => document.getElementById(id);
 const viewport = $('viewport'); const world = $('world'); const emptyState = $('empty-state');
+// Minimap state (declared early so applyTransform() can safely schedule redraws during boot)
+let minimapVisible = true, mmRaf = null, mmTransform = null;
 const hubUI = $('project-hub'); const appUI = $('app-container');
 
 async function init() {
@@ -1502,12 +1517,99 @@ function applyTransform() {
   // Enable GPU compositing during active zoom/pan for smooth performance
   world.style.willChange = 'transform';
   world.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+  // Counter-scale for resize handles so they stay a constant on-screen size (clamped so they never get gigantic/tiny at extreme zoom)
+  world.style.setProperty('--hz', Math.max(0.5, Math.min(3, 1 / state.zoom)));
   $('zoom-display').textContent = Math.round(state.zoom * 100) + '%';
   cullItems();
   // After interaction settles, drop will-change to force re-rasterization at current zoom
   clearTimeout(rasterizeTimer);
   rasterizeTimer = setTimeout(() => { world.style.willChange = 'auto'; }, 250);
+  scheduleMinimap();
 }
+
+// --- Minimap: bird's-eye overview of the whole canvas with a draggable viewport rectangle ---
+function scheduleMinimap() {
+  if (mmRaf != null || !minimapVisible) return;
+  mmRaf = requestAnimationFrame(() => { mmRaf = null; try { drawMinimap(); } catch (e) {} });
+}
+function mmColorFor(t) {
+  if (t === 'image') return 'rgba(90,140,200,0.9)';
+  if (t === 'frame') return 'rgba(180,168,140,0.35)';
+  if (t === 'file') return 'rgba(150,120,190,0.9)';
+  if (t === 'canvaslink') return 'rgba(80,175,150,0.9)';
+  return 'rgba(70,68,64,0.75)'; // text
+}
+function drawMinimap() {
+  const cvs = $('minimap'); if (!cvs || !minimapVisible) return;
+  const ctx = cvs.getContext('2d');
+  const cssW = cvs.clientWidth, cssH = cvs.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (cvs.width !== Math.round(cssW * dpr) || cvs.height !== Math.round(cssH * dpr)) { cvs.width = Math.round(cssW * dpr); cvs.height = Math.round(cssH * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  // World bounds = union of all items and the current viewport (so the viewport rect is always shown)
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const it of state.items) {
+    minX = Math.min(minX, it.x); minY = Math.min(minY, it.y);
+    maxX = Math.max(maxX, it.x + (it.width || 200)); maxY = Math.max(maxY, it.y + (it.height || 100));
+  }
+  const vw = viewport.clientWidth, vh = viewport.clientHeight;
+  const tl = screenToWorld(0, 0), br = screenToWorld(vw, vh);
+  minX = Math.min(minX, tl.x); minY = Math.min(minY, tl.y);
+  maxX = Math.max(maxX, br.x); maxY = Math.max(maxY, br.y);
+  if (!isFinite(minX)) { minX = tl.x; minY = tl.y; maxX = br.x; maxY = br.y; }
+  const pad = Math.max(40, (maxX - minX) * 0.05);
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  const worldW = Math.max(1, maxX - minX), worldH = Math.max(1, maxY - minY);
+  const scale = Math.min(cssW / worldW, cssH / worldH);
+  const offX = (cssW - worldW * scale) / 2, offY = (cssH - worldH * scale) / 2;
+  mmTransform = { minX, minY, scale, offX, offY };
+  const w2m = (wx, wy) => ({ x: offX + (wx - minX) * scale, y: offY + (wy - minY) * scale });
+
+  // Frames first (background), then everything else
+  for (const it of state.items) {
+    if (it.type !== 'frame') continue;
+    const a = w2m(it.x, it.y);
+    ctx.fillStyle = mmColorFor('frame');
+    ctx.fillRect(a.x, a.y, Math.max(1, (it.width || 200) * scale), Math.max(1, (it.height || 100) * scale));
+  }
+  for (const it of state.items) {
+    if (it.type === 'frame') continue;
+    const a = w2m(it.x, it.y);
+    ctx.fillStyle = mmColorFor(it.type);
+    ctx.fillRect(a.x, a.y, Math.max(2, (it.width || 200) * scale), Math.max(2, (it.height || 100) * scale));
+  }
+
+  // Viewport rectangle
+  const va = w2m(tl.x, tl.y), vb = w2m(br.x, br.y);
+  ctx.fillStyle = 'rgba(70,130,200,0.12)';
+  ctx.fillRect(va.x, va.y, vb.x - va.x, vb.y - va.y);
+  ctx.strokeStyle = 'rgba(70,130,200,0.95)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(va.x, va.y, vb.x - va.x, vb.y - va.y);
+}
+function mmPanTo(clientX, clientY) {
+  const cvs = $('minimap'); const t = mmTransform; if (!cvs || !t) return;
+  const r = cvs.getBoundingClientRect();
+  const wx = (clientX - r.left - t.offX) / t.scale + t.minX;
+  const wy = (clientY - r.top - t.offY) / t.scale + t.minY;
+  state.pan.x = viewport.clientWidth / 2 - wx * state.zoom;
+  state.pan.y = viewport.clientHeight / 2 - wy * state.zoom;
+  applyTransform();
+}
+function toggleMinimap() {
+  minimapVisible = !minimapVisible;
+  $('minimap-wrap').classList.toggle('hidden', !minimapVisible);
+  if (minimapVisible) drawMinimap();
+}
+$('minimap').addEventListener('mousedown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  mmPanTo(e.clientX, e.clientY);
+  const onMove = (ev) => mmPanTo(ev.clientX, ev.clientY);
+  const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+  window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+});
+$('minimap-toggle').addEventListener('click', toggleMinimap);
 
 function cullItems() {
   const vW = viewport.clientWidth, vH = viewport.clientHeight;
@@ -1808,6 +1910,13 @@ function zoomToSelection(items) {
   state.pan.x = vw / 2 - centerX * z;
   state.pan.y = vh / 2 - centerY * z;
   applyTransform();
+}
+
+// Fit the whole canvas in view. Prefers content items; falls back to frames if that's all there is.
+function zoomToFitAll() {
+  const content = state.items.filter(i => i.type !== 'frame');
+  const target = content.length ? content : state.items;
+  if (target.length) zoomToSelection(target);
 }
 
 let scaleMode = null;
@@ -2350,11 +2459,31 @@ function enterTextEdit(el, id, evt) {
   }
   const snapshotBeforeEdit = JSON.parse(JSON.stringify(state.items));
   const MIN_H = 60;
+  const MIN_W = 120;
   const MAX_W = 600;
-  // Auto-grow height as user types (width stays fixed during typing)
+  // Keep the note fully on screen as it grows (caret is usually at the bottom while typing)
+  const keepNoteInView = () => {
+    const margin = 48;
+    const botS = (item.y + item.height) * state.zoom + state.pan.y;
+    if (botS > window.innerHeight - margin) {
+      state.pan.y -= (botS - (window.innerHeight - margin));
+      applyTransform();
+    }
+  };
+  // Auto-grow: widen toward a comfortable reading width FIRST, then grow height once wrapped.
+  // This turns long text into a readable block instead of a tall, skinny ribbon.
   const onInput = () => {
+    if (item.width < MAX_W) {
+      const prevW = tc.style.width;
+      tc.style.width = 'max-content';
+      const contentW = tc.offsetWidth + 36;
+      tc.style.width = prevW;
+      const desiredW = Math.min(MAX_W, Math.max(item.width, contentW));
+      if (desiredW > item.width) { item.width = desiredW; el.style.width = desiredW + 'px'; }
+    }
     const newH = Math.max(MIN_H, tc.scrollHeight + 32);
     if (newH > item.height) { item.height = newH; el.style.height = newH + 'px'; }
+    keepNoteInView();
   };
   tc.addEventListener('input', onInput);
   // Markdown auto-formatting: detect line-start patterns and convert to rich elements
@@ -2578,8 +2707,18 @@ function enterTextEdit(el, id, evt) {
     }
   };
   tc.addEventListener('keydown', onKeydown);
-  // On paste: expand width to MAX_W, let content reflow, then fit height
-  const onPaste = () => {
+  // On paste: keep formatting from rich sources (cleaned) or convert markdown-looking text, then refit the box.
+  const onPaste = (e) => {
+    const cd = e.clipboardData;
+    if (cd) {
+      const html = cd.getData('text/html');
+      const plain = cd.getData('text/plain');
+      let toInsert = null;
+      if (html && html.trim()) toInsert = cleanPastedHtml(html);
+      else if (plain && looksLikeMarkdown(plain)) toInsert = markdownToHtml(plain);
+      if (toInsert) { e.preventDefault(); document.execCommand('insertHTML', false, linkifyHtml(toInsert)); }
+      // otherwise let the browser insert plain text natively
+    }
     requestAnimationFrame(() => {
       // Expand to comfortable reading width
       if (item.width < MAX_W) {
@@ -2629,15 +2768,16 @@ function enterTextEdit(el, id, evt) {
     html = linkifyHtml(html);
     tc.innerHTML = html;
     item.contentHtml = html;
-    // Auto-fit width using actual measured content width
-    const lines = trimmedText.split('\n');
+    // Auto-fit width to the actual measured content width, clamped to a comfortable range.
+    // Applies to notes of any length (not just <=3 lines) so multi-line notes shrink off their
+    // awkward narrow width, while never collapsing below MIN_W or overflowing past the content.
     const origW = tc.style.width;
     tc.style.width = 'max-content';
     const measuredW = tc.offsetWidth + 36;
     tc.style.width = origW;
-    const textWidth = Math.min(item.width, measuredW);
-    if (textWidth < item.width && lines.length <= 3) {
-      item.width = Math.max(120, textWidth);
+    const fitW = Math.max(MIN_W, Math.min(item.width, measuredW));
+    if (Math.abs(fitW - item.width) > 1) {
+      item.width = fitW;
       el.style.width = item.width + 'px';
     }
     // Collapse height to measure true content height
@@ -2955,6 +3095,10 @@ window.addEventListener('keydown', e => {
     state.items.forEach(i => { if (deleteSet.has(i.id) && i.linkedImageId) { const img = state.items.find(p => p.id === i.linkedImageId); if (img) delete img.noteItemId; } });
     state.items = state.items.filter(i => !deleteSet.has(i.id)); state.selectedIds.clear(); renderAll(); scheduleSave();
   }
+  // Shift+1: Fit the whole canvas in view
+  if (e.code === 'Digit1' && e.shiftKey && !isEditingField()) { e.preventDefault(); zoomToFitAll(); }
+  // M: toggle minimap
+  if (e.key === 'm' && !isEditingField() && !e.metaKey && !e.ctrlKey) { toggleMinimap(); }
   if (e.key === '\\' && !isEditingField()) { toggleSidebar(); }
   if (e.key === 'd' && !isEditingField() && !e.metaKey && !e.ctrlKey) { openDailyView(); }
   if (e.key === 'n' && !isEditingField() && !e.metaKey && !e.ctrlKey) {
@@ -2985,13 +3129,20 @@ window.addEventListener('paste', async e => {
     }
   }
   if (!handled) {
+    const html = e.clipboardData.getData('text/html');
     const text = e.clipboardData.getData('text/plain');
-    if (text) {
+    if ((html && html.trim()) || text) {
       e.preventDefault();
       pushUndo();
       // Create note at max width, then fit height after render
       const MAX_W = 600;
-      const item = { id: uid(), type: 'text', x: w.x, y: w.y, width: MAX_W, height: 100, content: text, tags: [], createdAt: Date.now(), modifiedAt: Date.now() };
+      // Preserve formatting from rich sources (cleaned) or convert markdown-looking text into rich HTML
+      let contentHtml = null;
+      if (html && html.trim()) contentHtml = cleanPastedHtml(html);
+      else if (text && looksLikeMarkdown(text)) contentHtml = markdownToHtml(text);
+      const content = (text && text.trim()) ? text : (contentHtml ? htmlToText(contentHtml) : '');
+      const item = { id: uid(), type: 'text', x: w.x, y: w.y, width: MAX_W, height: 100, content, tags: [], createdAt: Date.now(), modifiedAt: Date.now() };
+      if (contentHtml) item.contentHtml = linkifyHtml(contentHtml);
       state.items.push(item); selectItem(item.id); renderAll();
       // After render, measure actual content height and fit
       requestAnimationFrame(() => {
@@ -3036,6 +3187,51 @@ function sanitizeHtml(html) {
   }
   Array.from(doc.body.childNodes).forEach(clean);
   return doc.body.innerHTML;
+}
+
+// --- Rich-text & markdown paste helpers ---
+function escapeHtmlText(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+// Convert inline markdown (bold/italic/code/links) within a single line.
+function mdInline(s) {
+  s = escapeHtmlText(s);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>').replace(/(^|[^_])_([^_\n]+)_/g, '$1<em>$2</em>');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+  return s;
+}
+// Convert block-level markdown (headings, lists, quotes, rules) to the app's rich HTML format.
+function markdownToHtml(text) {
+  const lines = (text || '').replace(/\r\n?/g, '\n').split('\n');
+  let html = '', listType = null;
+  const closeList = () => { if (listType) { html += '</' + listType + '>'; listType = null; } };
+  for (const line of lines) {
+    if (/^\s*-{3,}\s*$/.test(line)) { closeList(); html += '<hr>'; continue; }
+    const h = line.match(/^\s*(#{1,3})\s+(.*)$/);
+    if (h) { closeList(); const lvl = h[1].length; html += '<h' + lvl + '>' + mdInline(h[2]) + '</h' + lvl + '>'; continue; }
+    const bq = line.match(/^\s*>\s?(.*)$/);
+    if (bq) { closeList(); html += '<blockquote>' + mdInline(bq[1]) + '</blockquote>'; continue; }
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    if (ul) { if (listType !== 'ul') { closeList(); html += '<ul>'; listType = 'ul'; } html += '<li>' + mdInline(ul[1]) + '</li>'; continue; }
+    const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+    if (ol) { if (listType !== 'ol') { closeList(); html += '<ol>'; listType = 'ol'; } html += '<li>' + mdInline(ol[1]) + '</li>'; continue; }
+    if (/^\s*$/.test(line)) { closeList(); html += '<br>'; continue; }
+    closeList(); html += '<div>' + mdInline(line) + '</div>';
+  }
+  closeList();
+  return html;
+}
+// Sanitize pasted HTML and strip presentational noise (styles/classes/colors) so it inherits the note's own look.
+function cleanPastedHtml(html) {
+  const doc = new DOMParser().parseFromString(sanitizeHtml(html), 'text/html');
+  doc.querySelectorAll('*').forEach(n => {
+    ['style', 'class', 'id', 'width', 'height', 'align', 'bgcolor', 'color', 'face', 'dir'].forEach(a => n.removeAttribute(a));
+  });
+  return doc.body.innerHTML;
+}
+function htmlToText(html) { return new DOMParser().parseFromString(html || '', 'text/html').body.textContent || ''; }
+function looksLikeMarkdown(t) {
+  return /(^|\n)\s*(#{1,3}\s|[-*]\s|\d+\.\s|>\s)/.test(t) || /\*\*[^*]+\*\*/.test(t) || /`[^`]+`/.test(t) || /\[[^\]]+\]\(https?:\/\/[^\s)]+\)/.test(t);
 }
 
 // Auto-linkify: convert plain-text URLs and file paths into clickable <a> tags
@@ -3119,7 +3315,7 @@ function clearSnapGuides() { world.querySelectorAll('.snap-guide').forEach(g => 
 
 function addText(x, y) {
   pushUndo();
-  const item = { id: uid(), type: 'text', x, y, width: 320, height: 60, content: '', tags: [], createdAt: Date.now(), modifiedAt: Date.now() };
+  const item = { id: uid(), type: 'text', x, y, width: 380, height: 60, content: '', tags: [], createdAt: Date.now(), modifiedAt: Date.now() };
   state.items.push(item); selectItem(item.id); renderAll(); enterTextEdit(itemElements.get(item.id), item.id);
 }
 
@@ -4304,6 +4500,11 @@ $('sidebar').querySelectorAll('.sb-tab').forEach(tab => {
 
 let saveTimer = null;
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(async () => { if (storage) { await storage.saveCanvas(state); indexCurrentWorkspace().catch(() => {}); } }, 500); }
+// Flush any pending debounced save immediately — used when the tab is hidden/closed so in-flight
+// edits aren't lost inside the 500ms debounce window.
+function flushSaveNow() { clearTimeout(saveTimer); if (storage) { try { storage.saveCanvas(state); } catch (e) {} } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaveNow(); });
+window.addEventListener('pagehide', flushSaveNow);
 
 let searchHits = [];
 let searchActiveIndex = -1;
@@ -4356,7 +4557,7 @@ function applySearchFilter() {
 
   // Parse timeline and special tokens from query
   let textQuery = query;
-  let afterDate = null, beforeDate = null, recentDays = null, pinnedOnly = false, filesOnly = false, actionOnly = false;
+  let afterDate = null, beforeDate = null, recentDays = null, pinnedOnly = false, filesOnly = false, imagesOnly = false, actionOnly = false;
   let hasTimelineTokens = false;
 
   // Extract pinned:yes
@@ -4364,6 +4565,9 @@ function applySearchFilter() {
 
   // Extract file:yes — filter to document items only
   textQuery = textQuery.replace(/\bfile:yes\b/gi, () => { filesOnly = true; return ''; });
+
+  // Extract image:yes — filter to image items only
+  textQuery = textQuery.replace(/\bimage:yes\b/gi, () => { imagesOnly = true; return ''; });
 
   // Extract action:yes — filter to action items only
   textQuery = textQuery.replace(/\baction:yes\b/gi, () => { actionOnly = true; return ''; });
@@ -4402,6 +4606,7 @@ function applySearchFilter() {
   state.items.forEach(it => {
     // Check type filters
     if (filesOnly && it.type !== 'file') return;
+    if (imagesOnly && it.type !== 'image') return;
     if (pinnedOnly && !it.pinned) return;
     if (actionOnly && !isActionItem(it)) return;
 
@@ -4420,10 +4625,11 @@ function applySearchFilter() {
     let match = !re; // if no text query, all remaining items match
     let preview = '';
 
-    // Search note content
+    // Search note content — build a snippet centered on the match so multi-line notes show the relevant line
     if (re && it.type === 'text') {
       const text = it.content || '';
-      if (re.test(text)) { match = true; preview = text.substring(0, 80); }
+      const m = text.match(re);
+      if (m) { match = true; preview = makeSnippet(text, m.index, m[0].length); }
     }
     // Search tags
     const tags = it.tags || [];
@@ -4470,7 +4676,7 @@ function applySearchFilter() {
     row.dataset.idx = idx;
     const icon = getItemIcon(item);
     const iconDiv = document.createElement('div'); iconDiv.className = 'search-result-icon'; iconDiv.textContent = icon; row.appendChild(iconDiv);
-    const textDiv = document.createElement('div'); textDiv.className = 'search-result-text'; textDiv.textContent = preview;
+    const textDiv = document.createElement('div'); textDiv.className = 'search-result-text'; textDiv.appendChild(highlightMatch(preview, re));
     if (item.pinned) { const pinSpan = document.createElement('span'); pinSpan.style.cssText = 'margin-left:4px;opacity:0.4;'; pinSpan.title = 'Pinned'; pinSpan.textContent = '📌'; textDiv.appendChild(pinSpan); }
     row.appendChild(textDiv);
     row.onclick = () => { navigateToSearchHit(idx); };
@@ -4482,6 +4688,38 @@ function applySearchFilter() {
   resultsPanel.style.top = (sp.bottom + 6) + 'px';
   resultsPanel.style.left = sp.left + 'px';
   resultsPanel.style.width = sp.width + 'px';
+}
+
+// Build a short single-line snippet centered on a match, with ellipses for trimmed context.
+function makeSnippet(text, idx, len) {
+  const ctx = 40;
+  const start = Math.max(0, idx - ctx);
+  const end = Math.min(text.length, idx + len + ctx);
+  let snip = text.slice(start, end).replace(/\s+/g, ' ').trim();
+  if (start > 0) snip = '…' + snip;
+  if (end < text.length) snip = snip + '…';
+  return snip;
+}
+
+// Return a span with matched substrings wrapped in <mark>. Uses text nodes (no HTML injection).
+function highlightMatch(str, re) {
+  const frag = document.createElement('span');
+  str = str || '';
+  if (!re) { frag.textContent = str; return frag; }
+  let g;
+  try { g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'); }
+  catch (e) { frag.textContent = str; return frag; }
+  let last = 0, m, any = false;
+  while ((m = g.exec(str)) !== null) {
+    if (m.index === g.lastIndex) { g.lastIndex++; continue; } // guard against zero-width matches
+    any = true;
+    if (m.index > last) frag.appendChild(document.createTextNode(str.slice(last, m.index)));
+    const mark = document.createElement('mark'); mark.textContent = m[0]; frag.appendChild(mark);
+    last = m.index + m[0].length;
+  }
+  if (last < str.length) frag.appendChild(document.createTextNode(str.slice(last)));
+  if (!any) frag.textContent = str;
+  return frag;
 }
 
 $('search-input').addEventListener('input', (e) => {
