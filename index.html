@@ -2963,11 +2963,19 @@ viewport.addEventListener('wheel', e => {
   const noteEl = e.target.closest ? e.target.closest('.item.text') : null;
   if (noteEl) {
     const canScroll = noteEl.scrollHeight > noteEl.clientHeight + 1;
-    const focused = e.altKey || noteEl.classList.contains('selected') || noteEl.classList.contains('editing');
-    if (canScroll && focused) {
-      noteEl.scrollTop += e.deltaY;
-      e.preventDefault();
-      return;
+    if (canScroll) {
+      // Scroll the note while it has room to move in that direction (works the same for
+      // mouse wheel and touchpad two-finger). When focused (selected/editing) or Alt is
+      // held, consume the scroll even at the edges so it never leaks into a zoom.
+      const atTop = noteEl.scrollTop <= 0;
+      const atBottom = noteEl.scrollTop + noteEl.clientHeight >= noteEl.scrollHeight - 1;
+      const hasRoom = (e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop);
+      const focused = e.altKey || noteEl.classList.contains('selected') || noteEl.classList.contains('editing');
+      if (hasRoom || focused) {
+        noteEl.scrollTop += e.deltaY;
+        e.preventDefault();
+        return;
+      }
     }
   }
   e.preventDefault();
