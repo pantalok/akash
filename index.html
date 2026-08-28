@@ -177,6 +177,9 @@
   .sb-group.collapsed .sb-group-arrow { transform: rotate(-90deg); }
   .sb-group-name { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 500; color: var(--ink); letter-spacing: 0.03em; text-transform: lowercase; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sb-group-count { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ink-faint); flex-shrink: 0; }
+  .sb-group-focus { opacity: 0; border: none; background: transparent; color: var(--ink-faint); cursor: pointer; font-size: 13px; line-height: 1; padding: 1px 5px; border-radius: 5px; flex-shrink: 0; transition: opacity 0.12s, background 0.12s, color 0.12s; }
+  .sb-group-header:hover .sb-group-focus { opacity: 1; }
+  .sb-group-focus:hover { background: var(--accent); color: #fff; }
   .sb-group-items { display: flex; flex-direction: column; }
   .sb-group.collapsed .sb-group-items { display: none; }
   .sb-item { display: flex; align-items: center; gap: 8px; padding: 5px 20px 5px 38px; cursor: pointer; transition: background 0.1s; min-height: 30px; }
@@ -314,6 +317,11 @@
   .tag-field label { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.08em; }
   .tag-field input { border: none; outline: none; background: transparent; font: inherit; color: var(--ink); padding: 4px 0; width: 200px; }
   .tag-field input::placeholder { color: var(--ink-faint); }
+  #tag-suggest { position: fixed; z-index: 10001; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-lg); padding: 6px; display: none; max-width: 340px; }
+  #tag-suggest.visible { display: flex; flex-wrap: wrap; gap: 4px; }
+  #tag-suggest .ts-label { width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-faint); padding: 0 2px 3px; }
+  #tag-suggest button { border: none; background: var(--bg-deep); color: var(--ink-soft); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-family: 'JetBrains Mono', monospace; }
+  #tag-suggest button:hover { background: var(--accent); color: #fff; }
   
   select.styled { padding: 6px 28px 6px 10px; border: none; background: rgba(27,26,23,0.04); border-radius: 8px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 4l3 3 3-3' stroke='%231B1A17' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; transition: background-color 0.12s; }
   select.styled:hover { background-color: rgba(27,26,23,0.08); }
@@ -517,6 +525,8 @@
       </button>
     </div>
   </div>
+
+  <div id="tag-suggest"></div>
 
   <div id="add-menu">
     <button data-add="note">📝 &nbsp;Note</button>
@@ -1728,10 +1738,10 @@ function updateSelectionVisuals() {
 }
 
 function updateContextToolbar() {
-  if (state.selectedIds.size === 0) { $('context-toolbar').classList.remove('visible'); $('tag-input').onchange = null; $('tag-input').oninput = null; return; }
+  if (state.selectedIds.size === 0) { $('context-toolbar').classList.remove('visible'); $('tag-input').onchange = null; $('tag-input').oninput = null; hideTagSuggest(); return; }
   const item = state.selectedIds.size === 1 ? state.items.find(i => i.id === Array.from(state.selectedIds)[0]) : null;
   const locked = item ? isItemInLockedFrame(item.id) : Array.from(state.selectedIds).every(sid => isItemInLockedFrame(sid));
-  if (locked) { $('context-toolbar').classList.remove('visible'); return; }
+  if (locked) { $('context-toolbar').classList.remove('visible'); hideTagSuggest(); return; }
   $('context-toolbar').classList.add('visible');
   $('text-controls').style.display = (item && item.type === 'text') ? 'inline-flex' : 'none';
   $('frame-controls').style.display = (item && item.type === 'frame') ? 'inline-flex' : 'none';
@@ -1746,13 +1756,65 @@ function updateContextToolbar() {
       item.tags = newTags;
       item.modifiedAt = Date.now();
       updateItemElement(itemElements.get(item.id), item);
+      if ($('sidebar').classList.contains('visible')) renderSidebar();
       scheduleSave();
     };
   } else {
     tagInput.value = '';
     tagInput.oninput = null;
+    hideTagSuggest();
   }
 }
+
+// --- Tag focus (spotlight a tag on canvas) + quick-add of existing tags ---
+function focusTag(tag) {
+  const input = $('search-input');
+  input.value = tag;
+  state.searchQuery = tag;
+  applySearchFilter();
+}
+function allExistingTags() {
+  const counts = new Map();
+  state.items.forEach(it => (it.tags || []).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+  return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(e => e[0]);
+}
+function selectedSingleItem() {
+  if (state.selectedIds.size !== 1) return null;
+  return state.items.find(i => i.id === Array.from(state.selectedIds)[0]) || null;
+}
+function showTagSuggest() {
+  const box = $('tag-suggest');
+  const item = selectedSingleItem();
+  if (!item) { box.classList.remove('visible'); return; }
+  const existing = new Set((item.tags || []).map(t => t.toLowerCase()));
+  const suggestions = allExistingTags().filter(t => !existing.has(t.toLowerCase())).slice(0, 18);
+  box.innerHTML = '';
+  if (!suggestions.length) { box.classList.remove('visible'); return; }
+  const label = document.createElement('div'); label.className = 'ts-label'; label.textContent = 'Add existing tag'; box.appendChild(label);
+  suggestions.forEach(t => {
+    const b = document.createElement('button'); b.textContent = t;
+    // mousedown + preventDefault so the input keeps focus and the popover stays open
+    b.onmousedown = (e) => { e.preventDefault(); addExistingTag(item, t); };
+    box.appendChild(b);
+  });
+  const r = $('tag-input').getBoundingClientRect();
+  box.style.left = r.left + 'px';
+  box.style.top = (r.bottom + 6) + 'px';
+  box.classList.add('visible');
+}
+function hideTagSuggest() { $('tag-suggest').classList.remove('visible'); }
+function addExistingTag(item, tag) {
+  item.tags = item.tags || [];
+  if (!item.tags.some(t => t.toLowerCase() === tag.toLowerCase())) { item.tags.push(tag); item.modifiedAt = Date.now(); }
+  $('tag-input').value = item.tags.join(', ');
+  const el = itemElements.get(item.id); if (el) updateItemElement(el, item);
+  if ($('sidebar').classList.contains('visible')) renderSidebar();
+  scheduleSave();
+  showTagSuggest(); // refresh so the just-added tag drops off the list
+}
+$('tag-input').addEventListener('focus', showTagSuggest);
+$('tag-input').addEventListener('input', showTagSuggest);
+$('tag-input').addEventListener('blur', () => setTimeout(hideTagSuggest, 150));
 
 function renderColorSwatches(item) {
   const row = $('color-swatches'); row.innerHTML = '';
@@ -3706,6 +3768,13 @@ function renderTagsView(body, items) {
     header.className = 'sb-group-header';
     header.innerHTML = `<svg class="sb-group-arrow" viewBox="0 0 10 10" fill="none"><path d="M2 3l3 3.5L8 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sb-group-name"></span><span class="sb-group-count">${groupItems.length}</span>`;
     header.querySelector('.sb-group-name').textContent = tag;
+    // Focus button: spotlight only this tag's items on the canvas (dim the rest)
+    const focusBtn = document.createElement('button');
+    focusBtn.className = 'sb-group-focus';
+    focusBtn.textContent = '⌗'; // ⌗-style focus glyph
+    focusBtn.title = 'Show only "' + tag + '" on the canvas';
+    focusBtn.onclick = (e) => { e.stopPropagation(); focusTag(tag); };
+    header.appendChild(focusBtn);
     header.onclick = () => {
       const key = 'tag:' + tag;
       if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key);
