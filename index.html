@@ -66,6 +66,11 @@
   .item.text { background: var(--surface); border-radius: 8px; border-left: 3px solid var(--accent); box-shadow: 0 2px 10px rgba(27,26,23,0.08), 0 1px 3px rgba(27,26,23,0.06); padding: 14px 18px; min-width: 80px; min-height: 32px; overflow: auto; transition: box-shadow 0.2s ease, transform 0.2s ease; }
   .item.text:hover { box-shadow: 0 4px 16px rgba(27,26,23,0.12), 0 1px 4px rgba(27,26,23,0.08); transform: translateY(-1px); }
   .item.text { cursor: default; }
+  /* Slim scrollbar hints that a clipped note can be scrolled (select it or Alt+wheel) */
+  .item.text::-webkit-scrollbar { width: 8px; height: 8px; }
+  .item.text::-webkit-scrollbar-thumb { background: rgba(27,26,23,0.18); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+  .item.text::-webkit-scrollbar-thumb:hover { background: rgba(27,26,23,0.32); background-clip: padding-box; }
+  .item.text::-webkit-scrollbar-track { background: transparent; }
   .item.text .text-content { outline: none; cursor: text; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; line-height: 1.4; width: 100%; height: 100%; }
   .item.text.editing { cursor: text; user-select: text; } .item.text.editing .text-content { user-select: text; }
   .item.text .text-content h1, .item.text .text-content h2, .item.text .text-content h3 { font-family: 'Fraunces', serif; font-weight: 500; line-height: 1.2; margin: 0 0 6px 0; letter-spacing: -0.01em; }
@@ -2952,6 +2957,19 @@ window.addEventListener('mouseup', e => {
 });
 
 viewport.addEventListener('wheel', e => {
+  // Scroll within a large note instead of zooming when that note is "focused"
+  // (selected or being edited), or when Alt is held over any note. Everything
+  // else keeps the default wheel-to-zoom behaviour.
+  const noteEl = e.target.closest ? e.target.closest('.item.text') : null;
+  if (noteEl) {
+    const canScroll = noteEl.scrollHeight > noteEl.clientHeight + 1;
+    const focused = e.altKey || noteEl.classList.contains('selected') || noteEl.classList.contains('editing');
+    if (canScroll && focused) {
+      noteEl.scrollTop += e.deltaY;
+      e.preventDefault();
+      return;
+    }
+  }
   e.preventDefault();
   const factor = Math.exp(-e.deltaY * 0.001);
   const w = screenToWorld(e.clientX, e.clientY);
