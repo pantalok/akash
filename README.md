@@ -1,99 +1,209 @@
-# Ak@sh — Local Workspace
+# Ak@sh
 
-A fully local, browser-based canvas workspace for organizing notes, images, and documents. All data stays on your machine using the File System Access API. Connect multiple canvases to search, navigate, and link across workspaces.
+A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk, and pick a folder. Your notes stay in that folder. The page's security policy blocks it from sending data anywhere; the only outside request is for Google Fonts.
 
-## Features
+The previous version is the git tag `v1`.
 
-### Canvas Basics
+v2 reads your existing workspaces as they are. It also adds a `backups/` folder to each workspace (one copy per day, newest 14 kept).
 
-- **Text Notes** — Right-click on the canvas to create. Double-click to edit. Supports rich text formatting (bold, italic, bullets), multiple fonts, and color backgrounds.
-- **Images** — Paste from clipboard, drag & drop from file explorer, or use the Add Image button. Images are stored locally and capped at 800px max dimension.
-- **Documents** — Add PDF, DOCX, MD, and other files. Double-click to open in browser.
-- **Frames** — Colored background regions for visually grouping items. Hold `F` and drag to draw, or use the Add Frame button. Choose from 6 background colors.
-- **Frame Locking** — Right-click a frame to lock/unlock. Locked frames protect all fully contained items from editing, moving, resizing, or deletion. Resizing an unlocked frame proportionally scales all items within it.
-- **Tagging** — Add comma-separated tags to any item via the context toolbar. Browse by tag in the sidebar outline.
-- **Bookmarks** — Pin items for quick access from the bookmarks panel.
-- **Search** — Full-text search with support for `recent:7d`, `after:YYYY-MM-DD`, `before:YYYY-MM-DD`, `pinned:yes`, `file:yes`, and `action:yes` filters. Arrow keys navigate results live.
-- **Sidebar Outline** — Toggle with `\`. View items organized by tags, timeline, or action items.
-- **Clipboard Copy** — Select a note or image and press `Cmd/Ctrl+C` to copy its content to the OS clipboard for pasting in external apps. Also available via right-click menu.
-- **Undo** — `Ctrl/Cmd+Z` with up to 50 levels.
+**Going back to v1:** v1 still opens files saved by v2, but shows to-dos without their checkboxes and ignores frame names. Avoid having the same workspace open in both at once: v2 notices outside changes and asks, v1 silently overwrites.
 
-### Action Items
+## What is different from v1
 
-Track follow-ups and tasks directly on your canvas using tag conventions:
-
-- **Mark as action item** — Add the `action` tag to any note. A small dot indicator appears on the item.
-- **Set owner** — Use `self` for your own tasks, or `1:1/name` (e.g. `1:1/sarah`, `1:1/mike`) for items to discuss in 1:1 meetings.
-- **Set priority** — Add `p1` (red), `p2` (amber), or `p3` tags. Higher priority items sort first.
-- **Mark done** — Add the `done` tag. Done items are visually muted on the canvas and in the sidebar.
-- **Actions sidebar** — Press `\` to open the sidebar, then click the **Actions** tab. Items are grouped by owner ("My Actions" first, then each 1:1 contact), sorted by priority within each group. Toggle completion directly from the checkbox.
-- **Global actions view** — In the Actions tab, click the globe toggle ("All workspaces") to see action items across every workspace. Items are grouped by owner, then sub-grouped by workspace. Click any item to navigate to it — cross-workspace items will switch canvases automatically. Checkboxes are editable for items on the current canvas; cross-workspace items show read-only status.
-- **Search** — Use `action:yes` in the search bar to filter to action items only.
-
-Example tags for a note: `action, 1:1/sarah, p1`
-
-### Selection & Layout
-
-- **Arrange Grid** — Select 2+ items, right-click, and choose "Arrange Grid" to snap them into a centered grid layout. Locked items are excluded.
-- **Arrange Row** — Select 2+ items, right-click, and choose "Arrange Row" to line them up horizontally with even spacing, preserving left-to-right order.
-- **Scale Selection** — Select 2+ items, right-click, and choose "Scale Selection" to show a dashed bounding box with corner drag handles. Drag any corner to proportionally resize all selected items (positions and dimensions). The opposite corner stays anchored. Press `Escape` to dismiss.
-- **Zoom to Selection** — Select 1+ items, right-click, and choose "Zoom to Selection" to pan and zoom the viewport to fit all selected items with padding.
-- **Bulk Tag** — Select multiple items, right-click, and choose "Tag All" to add a tag to all selected items at once.
-- **Bulk Color** — Select multiple text/frame items, right-click, and choose "Set Color" to apply a background color to all of them.
-- **Collapse/Expand Notes** — Select items with text notes, right-click, and choose "Collapse Notes" or "Expand Notes" to toggle their collapsed state.
-
-### Multi-Canvas Connection
-
-- **Canvas Switcher** — Click the Ak@sh brand button or press `Cmd/Ctrl+K` to open the workspace switcher dropdown. Lists all recent workspaces sorted by last opened, with the current one highlighted. Includes "Open folder..." to browse for an existing workspace and "New canvas..." to create a fresh one.
-- **Navigation History** — Back/forward navigation across items and workspaces. Press `Alt+Left` / `Alt+Right` or click the arrow buttons in the topbar. Each entry records the workspace, item, pan position, and zoom level. Navigating back to a different workspace switches automatically.
-- **Global Search** — Click the globe icon in the search bar to toggle cross-workspace search. Results are grouped by workspace name. Arrow keys navigate results from the current workspace live; press Enter to jump to a result in another workspace. An IndexedDB search index caches item content from all workspaces and refreshes on startup and after every save.
-- **Cross-Canvas Links** — A `canvaslink` item type that visually references an item on another canvas. Right-click an item and choose "Copy Link", then right-click on the canvas and choose "Paste Link Here" to create a link card. Double-click a link card to follow it to the target workspace and item. Link cards show the target item preview and source workspace name. You can also create links directly from global search results using the link button on cross-workspace rows.
-
-## Keyboard Shortcuts
-
-| Action | Shortcut |
+| v1 | v2 |
 |---|---|
-| Pan view | Drag on canvas |
-| Zoom | Scroll wheel |
-| Add note | Right-click on canvas / Double-click |
-| Quick note | `N` |
-| Edit note | Double-click note |
-| Add frame | Hold `F` + drag |
-| Lock/Unlock frame | Right-click on frame |
-| Region select | Hold `Space` + move mouse |
-| Lasso select | `Shift` + drag |
-| Multi-select | `Shift` + click |
-| Duplicate | `Cmd/Ctrl` + `D` |
-| Delete | `Delete` / `Backspace` |
-| Undo | `Cmd/Ctrl` + `Z` |
-| Copy to clipboard | `Cmd/Ctrl` + `C` |
-| Paste at cursor | `Cmd/Ctrl` + `V` |
-| Toggle outline | `\` |
-| Open file | Double-click file |
-| Switch workspace | `Cmd/Ctrl` + `K` |
-| Navigate back | `Alt` + `Left` |
-| Navigate forward | `Alt` + `Right` |
-| Search results up/down | `Arrow Up` / `Arrow Down` |
-| Open search result | `Enter` |
-| Exit scale mode | `Escape` |
-| Clear search & exit | `Escape` |
+| Wheel zooms, dragging empty space pans | Wheel pans, pinch or Cmd/Ctrl + wheel zooms, dragging selects. Press `?` to switch either one back. |
+| Hold Space to select an area | Hold Space and drag to pan |
+| Clicking an item moves the view to it | Clicking only selects |
+| Right-click creates a note | Right-click opens a menu |
+| Cmd/Ctrl + K switches workspace | Opens a palette with workspaces, notes and commands |
+| Esc twice to stop editing | Esc once |
+| Moving a frame leaves its contents behind | Contents move with it (Cmd/Ctrl + drag moves the frame alone) |
+| Resizing a frame stretches its contents | Contents stay as they are (Alt/Option + drag stretches them) |
+| Clear-canvas button in the top bar | In the Tidy menu, with a confirmation |
 
-## Requirements
+## Keyboard and mouse
 
-- A modern Chromium-based browser (Chrome, Edge) with File System Access API support.
-- No server or build step required — open `index.html` directly.
+Press `?` in the app for this list. `Cmd/Ctrl` means Cmd on a Mac and Ctrl on Windows or Linux; the app shows the right one for your computer.
 
-## Getting Started
+**Using a mouse?** Every action works without a touchpad: the wheel moves the canvas, Ctrl + wheel zooms, and holding the middle or right button drags it. To make the plain wheel zoom, press `?` and change **Scroll wheel**.
 
-1. Open `index.html` in Chrome or Edge.
-2. Click **Open or Create Workspace Folder** and select a local directory.
-3. Start adding notes, images, files, and frames to your canvas.
+On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt + 1` types a symbol on yours, type `#` and a space for a heading instead.
 
-## Multi-Canvas Workflow
+### Mouse and trackpad
 
-1. Create multiple workspace folders (one per project or topic).
-2. Use `Cmd/Ctrl+K` to switch between them. The switcher also lets you open new folders or create empty canvases.
-3. Toggle the globe icon in the search bar to search across all workspaces at once.
-4. Right-click any item and choose "Copy Link", then paste it into another canvas to create a cross-canvas reference card.
-5. Double-click a link card to jump to the target item in its workspace.
-6. Use `Alt+Left` / `Alt+Right` to navigate back and forward across items and workspaces.
+| Action | How |
+|---|---|
+| New note | Double-click empty space |
+| Edit note at that word | Double-click a note |
+| Select area | Drag empty space |
+| Add to / remove from selection | Shift or Cmd/Ctrl + click |
+| Pan | Space + drag, middle or right drag |
+| Pan | Two-finger scroll or wheel |
+| Pan sideways | Shift + wheel |
+| Zoom | Pinch or Cmd/Ctrl + wheel |
+| Duplicate | Alt/Option + drag |
+| Move in a straight line | Shift while dragging |
+| Move without snapping | Cmd/Ctrl while dragging |
+| Move a frame without its contents | Cmd/Ctrl + drag |
+| Resize image freely | Shift + drag corner |
+| Resize frame and its contents | Alt/Option + drag handle |
+| Fit note to its text | Double-click a handle |
+| Move note while writing | Drag its “Move” tab |
+| Scroll a long note | Scroll over it, or drag its scrollbar |
+| Back / forward | Mouse side buttons |
+| View image full size | Double-click image |
+| Rename frame | Double-click its title |
+| Open link while writing | Cmd/Ctrl + click |
+| Menu | Right-click |
+
+### Tools
+
+| Action | Keys |
+|---|---|
+| Select tool | `V` |
+| Hand tool (drag to pan) | `H` |
+| New note at the pointer | `N` or `T` |
+| Draw a frame | `F` |
+
+### Edit
+
+| Action | Keys |
+|---|---|
+| Undo | `Cmd/Ctrl + Z` |
+| Redo | `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` |
+| Cut | `Cmd/Ctrl + X` |
+| Copy | `Cmd/Ctrl + C` |
+| Paste at the pointer (text, images, files, items) | `Cmd/Ctrl + V` |
+| Duplicate | `Cmd/Ctrl + D` |
+| Delete | `Delete` or `Backspace` |
+| Select all | `Cmd/Ctrl + A` |
+| Edit note / name frame / open file | `Enter` or `F2` |
+| Open the right-click menu | `Menu` key or `Shift + F10` |
+| Nudge (Shift = 10×). Nothing selected: pan | `Arrow keys` |
+| Bring to front | `]` |
+| Send to back | `[` |
+| Frame the selection | `Cmd/Ctrl + Alt + G` |
+| Lock | `Cmd/Ctrl + Shift + L` |
+
+### Organize
+
+| Action | Keys |
+|---|---|
+| Edit tags | `#` |
+| Mark as action item | `A` |
+| Mark action done | `Cmd/Ctrl + Enter` |
+| Set due date… | `Shift + D` |
+| Bookmark | `P` |
+| Best fit for reading (long notes) | `Shift + F` |
+| Collapse / expand note | `C` |
+| Copy link to item (paste in any workspace) | `Cmd/Ctrl + Shift + C` |
+
+### View
+
+| Action | Keys |
+|---|---|
+| Zoom in | `Cmd/Ctrl + =` |
+| Zoom out | `Cmd/Ctrl + -` |
+| Zoom to 100% | `Cmd/Ctrl + 0` |
+| Fit everything | `Shift + 1` |
+| Zoom to selection | `Shift + 2` |
+| Minimap | `M` |
+| Outline panel | `\` |
+| Daily log | `D` |
+
+### Find & go
+
+| Action | Keys |
+|---|---|
+| Command palette / jump to anything | `Cmd/Ctrl + K` |
+| Search this canvas | `Cmd/Ctrl + F` or `/` |
+| Search all workspaces | `Cmd/Ctrl + Shift + F` |
+| Back | `Alt + ←` |
+| Forward | `Alt + →` |
+| Open or create a workspace folder… | `Cmd/Ctrl + O` |
+| Shortcuts & settings | `?` |
+
+### File
+
+| Action | Keys |
+|---|---|
+| Save now (it also saves by itself) | `Cmd/Ctrl + S` |
+
+### Writing
+
+| Action | Keys |
+|---|---|
+| Finish editing | `Esc` |
+| New line inside a bullet | `Shift + Enter` |
+| Indent | `Tab` |
+| Outdent | `Shift + Tab` |
+| Move line up | `Alt + Shift + ↑`, on Windows also `Alt + ↑` |
+| Move line down | `Alt + Shift + ↓`, on Windows also `Alt + ↓` |
+| Tick to-do (elsewhere: finish) | `Cmd/Ctrl + Enter` |
+| Bold | `Cmd/Ctrl + B` |
+| Italic | `Cmd/Ctrl + I` |
+| Underline | `Cmd/Ctrl + U` |
+| Strikethrough | `Cmd/Ctrl + Shift + X` or `Cmd/Ctrl + Shift + S` |
+| Inline code | `Cmd/Ctrl + E` |
+| Link | `Cmd/Ctrl + K` |
+| Numbered list | `Cmd/Ctrl + Shift + 7` |
+| Bullet list | `Cmd/Ctrl + Shift + 8` |
+| To-do list | `Cmd/Ctrl + Shift + 9` |
+| Normal text | `Cmd/Ctrl + Alt + 0` |
+| Heading 1 | `Cmd/Ctrl + Alt + 1` |
+| Heading 2 | `Cmd/Ctrl + Alt + 2` |
+| Heading 3 | `Cmd/Ctrl + Alt + 3` |
+| Clear formatting | `Cmd/Ctrl + \` |
+| Paste without formatting | `Cmd/Ctrl + Shift + V` |
+
+### Typing shortcuts inside a note
+
+| Type | Get |
+|---|---|
+| `/` at the start of a line | Menu of block types, today's date, time |
+| `#`, `##`, `###` then space | Headings |
+| `-` or `1.` then space | Bullet or numbered list |
+| `[]` then space | To-do |
+| `>` then space | Quote |
+| `---` then Enter | Divider |
+| `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` | Formatting |
+| `#word` | Tags the note. Tab completes an existing tag. |
+
+## Long notes
+
+Pasting a long text shapes the note to your screen: a comfortable column first, then a wider one, then two or three columns. If it still can't fit, it becomes a screen-high page: scroll over it to read.
+
+- `Shift + F` does the same for any selected note, for example tall ones from v1.
+- Right-click a note and pick 1, 2 or 3 **Columns** to choose yourself.
+- A size you set by hand is kept.
+
+## Tracking work
+
+- **To-dos** inside notes are collected in the Outline (`\`), under Actions. Tick them there or on the note.
+- **Action items**: press `A`. Tags `p1`, `p2`, `p3` set priority, `1:1/name` sets the owner, `done` closes it.
+- **Due dates**: press `Shift + D`, or use a tag such as `due:fri`, `due:+3d` or `due:2026-12-25`.
+- **Daily log**: press `D`. Unfinished entries carry over from the last day you logged. Add `#followup` to keep an entry in view.
+- **Frames** tab: named frames act as the table of contents.
+
+## Search
+
+`Cmd/Ctrl + F` searches this canvas, `Cmd/Ctrl + Shift + F` searches every workspace you have opened. Words are combined with AND.
+
+| Filter | Finds |
+|---|---|
+| `#tag` | Items with that tag |
+| `"exact phrase"`, `-word` | Phrase, exclusion |
+| `todo:open`, `todo:done` | Notes with open or finished to-dos |
+| `action:open`, `action:done` | Action items |
+| `due:overdue`, `due:today`, `due:week` | By due date |
+| `type:note`, `type:image`, `type:file`, `type:frame` | By type |
+| `recent:7d`, `after:2026-01-31`, `before:2026-02-28` | By date edited |
+| `pinned:yes` | Bookmarks |
+| `/pattern/` | Regular expression |
+
+After a browser restart Chrome may forget access to other folders. Search then shows a "Reconnect" row for each; click it to refresh that workspace.
+
+## Files in a workspace
+
+`canvas.json` (everything you wrote), `images/`, `files/`, `backups/`.
