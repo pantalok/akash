@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src blob: data:;">
-<title>Ak@sh 2 — Local Workspace</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src blob: data:; base-uri 'none'; form-action 'none';">
+<title>Ak@sh — Local Workspace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>/* Fonts load without holding up the first paint: the app must start at once, also offline */
+(function () { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'; document.head.appendChild(l); })();</script>
 <style>
   :root {
     --bg: #F7F4EE; --bg-deep: #EFEAE0; --surface: #FFFFFF;
@@ -221,6 +222,7 @@
   .sb-action-item.ask { align-items: flex-start; padding-top: 7px; padding-bottom: 7px; } .sb-action-check.ask { border-radius: 50%; border-color: var(--accent); color: var(--accent); font: 700 10px/1 'Inter Tight', sans-serif; margin-top: 1px; } .sb-action-check.ask.checked { background: var(--ink-faint); border-color: var(--ink-faint); color: var(--bg); }
   .sb-ask { flex: 1; min-width: 0; } .sb-ask-text { font-size: 12.5px; line-height: 1.35; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .sb-action-item.done .sb-ask-text { text-decoration: line-through; color: var(--ink-faint); }
   .sb-ask-from { font-size: 10.5px; color: var(--ink-faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sb-thumb { width: 40px; height: 40px; flex-shrink: 0; border-radius: 5px; background-color: var(--bg-deep); background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--line-strong); }
+  .sb-more { color: var(--ink-faint); font-size: 12px; }
   .sb-divider-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-faint); padding: 12px 20px 6px; }
   .sb-empty { padding: 24px 20px; text-align: center; color: var(--ink-faint); font-size: 13px; line-height: 1.5; }
   .sb-action-item { display: flex; align-items: center; gap: 8px; padding: 5px 20px 5px 38px; cursor: pointer; transition: background 0.1s; min-height: 30px; }
@@ -693,6 +695,19 @@
 
 
 <script>
+/* Ak@sh: one file, no build step. Everything below is plain JavaScript in this order (search for "── Name" to jump):
+
+   Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
+   Data          Search index across workspaces · Links between canvases · HTML / Markdown helpers · To-dos, tags and due dates · People (@name) and follow-ups
+   Canvas        View: pan, zoom, drawing items · Bottom toolbar · Locks · Undo / redo
+   Writing       Note editor · "/" block menu and "#" tag suggestions at the caret
+   Input         Commands · Which keys are on · Tools and pointer · Item operations · Cut / copy / paste · Images and files · Marks on an image · Menus · Command palette · Shortcut sheet & settings
+   Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
+
+   Three rules the code relies on:
+   1. state.items is the only source of truth. The DOM is redrawn from it by renderAll(), which skips items whose data has not changed.
+   2. Note HTML is never trusted: it passes through sanitizeHtml() (allow-lists) before it reaches the page, whether typed, pasted or loaded.
+   3. Every command lives once in CMDS; keys, menus, the palette, tooltips and the shortcut sheet are all generated from it. */
 'use strict';
 const $ = (id) => document.getElementById(id);
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -703,7 +718,7 @@ const el_ = (tag, cls, text) => { const e = document.createElement(tag); if (cls
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /* ── Preferences (per browser) ── */
-const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', custom: {} }, JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'));
+const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', custom: {} }, (() => { try { const v = JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })());
 let keyFile = null;   // keys.json of the open workspace; it wins over the settings kept in this browser
 const MOUSE_OPTS = { wheel: ['pan', 'zoom'], drag: ['select', 'pan'] };
 const opt = (k) => keyFile && MOUSE_OPTS[k].includes(keyFile[k]) ? keyFile[k] : settings[k];
@@ -837,10 +852,12 @@ const byId = (id) => state.items.find(i => i.id === id);
 const selectedItems = () => state.items.filter(i => state.selectedIds.has(i.id));
 
 /* ── Saving ── */
-let saveTimer = null, dirty = false, saveBlocked = false, lastSavedContent = '';
+let saveTimer = null, saveIsView = false, dirty = false, saveBlocked = false, lastSavedContent = '';
 const contentKey = () => JSON.stringify([state.items, state.dailyNotes]);
 function setSaveStatus(s, title = '') { const e = $('save-status'); e.textContent = { saved: '✓ saved', saving: 'saving…', error: '⚠ not saved' }[s] || ''; e.className = s === 'error' ? 'error' : ''; e.title = title; }
-function scheduleSave() { if (!storage) return; dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
+function scheduleSave() { if (!storage) return; dirty = true; saveIsView = false; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
+// The view (pan, zoom) is saved too, but there is no hurry: scrolling around must not rewrite the file twice a second
+function scheduleViewSave() { if (!storage) return; dirty = true; if (saveTimer && !saveIsView) return; saveIsView = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 4000); }
 async function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
   if (!storage || saveBlocked) return false;
@@ -852,7 +869,7 @@ async function saveNow() {
     await st.saveCanvas(text);
     if (st !== storage) return true;
     dirty = saveTimer !== null; setSaveStatus(dirty ? 'saving' : 'saved');
-    if (key !== lastSavedContent) { lastSavedContent = key; indexCurrentWorkspace().catch(() => {}); }
+    if (key !== lastSavedContent) { lastSavedContent = key; scheduleIndex(); }
     return true;
   } catch (e) {
     if (st !== storage) return false;
@@ -1040,14 +1057,21 @@ function buildRecords(proj, items, dailyNotes) {
   }));
   return out;
 }
+const indexed = new Map();   // workspace id → Map(record key → its JSON), i.e. what this tab last wrote
 async function writeIndex(proj, records) {
-  const db = await openSearchDb();
+  const db = await openSearchDb(), next = new Map(records.map(r => [r.key, JSON.stringify(r)])), had = indexed.get(proj.id);
+  const put = records.filter(r => !had || had.get(r.key) !== next.get(r.key)), gone = had ? [...had.keys()].filter(k => !next.has(k)) : [];
+  if (had && !put.length && !gone.length) return;
   await new Promise((resolve, reject) => {
     const tx = db.transaction(SEARCH_STORE, 'readwrite'), store = tx.objectStore(SEARCH_STORE);
-    store.index('workspaceId').openCursor(IDBKeyRange.only(proj.id)).onsuccess = (e) => { const c = e.target.result; if (c) { c.delete(); c.continue(); } else records.forEach(r => store.put(r)); };
+    if (had) { gone.forEach(k => store.delete(k)); put.forEach(r => store.put(r)); }   // only what changed
+    else store.index('workspaceId').openCursor(IDBKeyRange.only(proj.id)).onsuccess = (e) => { const c = e.target.result; if (c) { c.delete(); c.continue(); } else records.forEach(r => store.put(r)); };   // first time: start clean
     tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
   });
+  indexed.set(proj.id, next);
 }
+let indexTimer = null;
+function scheduleIndex() { clearTimeout(indexTimer); indexTimer = setTimeout(() => indexCurrentWorkspace().catch(() => {}), 2500); }
 async function indexCurrentWorkspace() {
   const proj = recentProjects.find(p => p.id === currentProjectId); if (!proj) return;
   await writeIndex(proj, buildRecords(proj, state.items, state.dailyNotes));
@@ -1098,13 +1122,17 @@ async function followCanvasLink(item) {
 }
 
 /* ── HTML / Markdown helpers ── */
-const SAFE_URL = /^(https?|mailto|tel|file|blob):$/;
+const SAFE_URL = /^(https?|mailto|tel|file):$/;
+const SAFE_ATTR = new Set(['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'class', 'style', 'data-indent', 'checked', 'type', 'start', 'width', 'height', 'face', 'size', 'color', 'dir', 'lang', 'align', 'valign']);
+const SAFE_CLASS = new Set(['cb-line', 'q', 'done']), SAFE_STYLE = ['font-size', 'font-family', 'font-weight', 'font-style', 'text-decoration-line', 'color', 'background-color'];
 function sanitizeHtml(html) {
   if (!html) return '';
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script,iframe,object,embed,form,style,link,meta,base,svg,math,template,noscript,title').forEach(n => n.remove());
+  doc.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,portal,form,button,textarea,select,dialog,video,audio,canvas,style,link,meta,base,svg,math,template,noscript,title,input:not([type=checkbox])').forEach(n => n.remove());
   doc.querySelectorAll('*').forEach(n => {
-    for (const a of [...n.attributes]) if (/^on/i.test(a.name) || ['srcdoc', 'formaction', 'contenteditable', 'id'].includes(a.name.toLowerCase())) n.removeAttribute(a.name);
+    for (const a of [...n.attributes]) if (!SAFE_ATTR.has(a.name.toLowerCase())) n.removeAttribute(a.name);
+    if (n.hasAttribute('class')) { const c = [...n.classList].filter(x => SAFE_CLASS.has(x)).join(' '); if (c) n.setAttribute('class', c); else n.removeAttribute('class'); }
+    if (n.hasAttribute('style')) { const keep = SAFE_STYLE.map(k => [k, n.style.getPropertyValue(k)]).filter(([, v]) => v && !/url\(|expression|var\(|@import/i.test(v)); n.removeAttribute('style'); keep.forEach(([k, v]) => n.style.setProperty(k, v)); }
     if (n.hasAttribute('href')) { let ok = false; try { ok = SAFE_URL.test(new URL(n.getAttribute('href'), 'https://x.invalid').protocol); } catch (e) {} if (!ok) n.removeAttribute('href'); }
     if (n.hasAttribute('src') && !/^(data:image\/|blob:)/i.test(n.getAttribute('src'))) n.removeAttribute('src');
   });
@@ -1364,13 +1392,13 @@ function applyTransform() {
 viewport.addEventListener('scroll', () => { viewport.scrollTop = viewport.scrollLeft = 0; });
 function setView(pan, zoom, animate = true) {
   cancelAnimationFrame(viewAnim);
-  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { state.pan = pan; state.zoom = zoom; applyTransform(); scheduleSave(); return; }
+  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { state.pan = pan; state.zoom = zoom; applyTransform(); scheduleViewSave(); return; }
   const a = { ...state.pan }, z0 = state.zoom, t0 = performance.now();
-  const step = (t) => { const k = Math.min(1, (t - t0) / 180), e = 1 - (1 - k) ** 3; state.zoom = z0 + (zoom - z0) * e; state.pan = { x: a.x + (pan.x - a.x) * e, y: a.y + (pan.y - a.y) * e }; applyTransform(); if (k < 1) viewAnim = requestAnimationFrame(step); else scheduleSave(); };
+  const step = (t) => { const k = Math.min(1, (t - t0) / 180), e = 1 - (1 - k) ** 3; state.zoom = z0 + (zoom - z0) * e; state.pan = { x: a.x + (pan.x - a.x) * e, y: a.y + (pan.y - a.y) * e }; applyTransform(); if (k < 1) viewAnim = requestAnimationFrame(step); else scheduleViewSave(); };
   viewAnim = requestAnimationFrame(step);
 }
-function panBy(dx, dy) { cancelAnimationFrame(viewAnim); state.pan.x += dx; state.pan.y += dy; applyTransform(); scheduleSave(); }
-function zoomAt(sx, sy, z) { cancelAnimationFrame(viewAnim); const w = screenToWorld(sx, sy); state.zoom = clamp(z, 0.1, 5); state.pan.x = sx - w.x * state.zoom; state.pan.y = sy - w.y * state.zoom; applyTransform(); scheduleSave(); }
+function panBy(dx, dy) { cancelAnimationFrame(viewAnim); state.pan.x += dx; state.pan.y += dy; applyTransform(); scheduleViewSave(); }
+function zoomAt(sx, sy, z) { cancelAnimationFrame(viewAnim); const w = screenToWorld(sx, sy); state.zoom = clamp(z, 0.1, 5); state.pan.x = sx - w.x * state.zoom; state.pan.y = sy - w.y * state.zoom; applyTransform(); scheduleViewSave(); }
 const zoomCenter = (z) => zoomAt(innerWidth / 2, innerHeight / 2, z);
 // Area of the window not covered by the sidebar or bars
 const barTop = () => settings.bar === 'top';
@@ -1485,7 +1513,7 @@ function cullItems() {
 }
 function makeElement(item) {
   const el = el_('div', 'item ' + item.type); el.dataset.id = item.id;
-  if (item.type === 'image') { const i = document.createElement('img'); i.draggable = false; el.appendChild(i); }
+  if (item.type === 'image') { const i = document.createElement('img'); i.draggable = false; i.decoding = 'async'; el.appendChild(i); }
   else if (item.type === 'text') { const g = el_('div', 'note-grip', '⠿ Move'); g.title = 'Drag to move this note while you keep writing'; el.append(el_('div', 'text-content'), g); }
   else if (item.type === 'file') el.innerHTML = `<div class="file-icon">${docIcon(item.originalName || item.file)}</div><div class="file-info"><div class="file-name"></div><div class="file-meta"></div></div>`;
   else if (item.type === 'canvaslink') el.innerHTML = '<div class="canvaslink-icon">\u{1F517}</div><div class="canvaslink-info"><div class="canvaslink-title"></div><div class="canvaslink-meta"></div></div><div class="canvaslink-arrow">→</div>';
@@ -1494,15 +1522,17 @@ function makeElement(item) {
 }
 function renderAll() {
   emptyState.style.display = state.items.length ? 'none' : 'block';
-  const gone = new Set(itemElements.keys()); let prev = null;
+  const gone = new Set(itemElements.keys()), lockedFrames = state.items.filter(f => f.type === 'frame' && f.locked), minute = Math.floor(Date.now() / 60000), ids = new Set(state.items.map(i => i.id)); let prev = null;
   for (const item of state.items) {
     gone.delete(item.id); let el = itemElements.get(item.id);
     if (!el) { el = makeElement(item); itemElements.set(item.id, el); }
     // DOM order is stacking order. The note being edited is never re-inserted, which would drop its caret.
     const should = prev ? prev.nextSibling : $('links').nextSibling;
     if (el !== should && !(item.id === Ed.id && el.parentNode)) world.insertBefore(el, should);
-    prev = el; updateItemElement(el, item);
-    el.classList.toggle('locked', !!item.locked); el.classList.toggle('in-locked-frame', !item.locked && isContainedInLockedFrame(item.id));
+    // Everything updateItemElement draws comes from the item, plus: is it being edited, does its linked note exist, and the clock (for "5m ago" and overdue)
+    const sig = JSON.stringify(item) + (item.id === Ed.id ? 'E' : '') + (item.noteItemId && ids.has(item.noteItemId) ? 'N' : '') + minute;
+    prev = el; if (el._sig !== sig) { updateItemElement(el, item); el._sig = sig; }
+    el.classList.toggle('locked', !!item.locked); el.classList.toggle('in-locked-frame', !item.locked && lockedFrames.some(f => f.id !== item.id && encloses(f, item)));
   }
   gone.forEach(id => { itemElements.get(id).remove(); itemElements.delete(id); state.selectedIds.delete(id); });
   updateSelectionVisuals(); updateContextToolbar(); applyTransform(); drawLinks();
@@ -1591,7 +1621,7 @@ function selectItem(id, toggle = false) {
 
 /* ── Bottom toolbar ── */
 function updateContextToolbar() {
-  const sel = selectedItems().filter(i => !isItemInLockedFrame(i.id)), one = sel.length === 1 ? sel[0] : null, editing = !!Ed.id, bar = $('context-toolbar');
+  const sel = selectedItems().filter(notLocked()), one = sel.length === 1 ? sel[0] : null, editing = !!Ed.id, bar = $('context-toolbar');
   bar.classList.toggle('visible', sel.length > 0); if (!sel.length) { hideTagSuggest(); return; }
   const show = (id, on) => { $(id).style.display = on ? 'inline-flex' : 'none'; };
   const colorable = sel.filter(i => i.type === 'text' || i.type === 'frame');
@@ -1635,7 +1665,7 @@ function showTagSuggest() {
   box.style.left = r.left + 'px'; box.style.top = (barTop() ? r.bottom + 12 : r.top - box.offsetHeight - 12) + 'px';
 }
 function hideTagSuggest() { $('tag-suggest').classList.remove('visible'); }
-$('tag-input').addEventListener('focus', () => { tagEditIds = selectedItems().filter(i => !isItemInLockedFrame(i.id)).map(i => i.id); const t = $('tag-input'); if (t.value.trim()) t.value = t.value.replace(/[,\s]*$/, ', '); t.setSelectionRange(t.value.length, t.value.length); showTagSuggest(); });
+$('tag-input').addEventListener('focus', () => { tagEditIds = selectedItems().filter(notLocked()).map(i => i.id); const t = $('tag-input'); if (t.value.trim()) t.value = t.value.replace(/[,\s]*$/, ', '); t.setSelectionRange(t.value.length, t.value.length); showTagSuggest(); });
 $('tag-input').addEventListener('input', showTagSuggest);
 $('tag-input').addEventListener('blur', () => { commitTagInput(); hideTagSuggest(); updateContextToolbar(); });
 $('tag-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } });
@@ -1643,6 +1673,8 @@ $('tag-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.k
 /* ── Locks ── */
 const encloses = (f, i) => i.x >= f.x && i.y >= f.y && i.x + i.width <= f.x + f.width && i.y + i.height <= f.y + f.height;
 function isContainedInLockedFrame(id) { const item = byId(id); return !!item && state.items.some(f => f.type === 'frame' && f.locked && f.id !== id && encloses(f, item)); }
+// For filtering many items at once: finds the locked frames a single time
+const notLocked = () => { const lf = state.items.filter(f => f.type === 'frame' && f.locked); return (i) => !i.locked && !lf.some(f => f.id !== i.id && encloses(f, i)); };
 function isItemInLockedFrame(id) { const item = byId(id); return !!item && (!!item.locked || isContainedInLockedFrame(id)); }
 const isPointInLockedFrame = (x, y) => state.items.some(f => f.type === 'frame' && f.locked && x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height);
 const frameContents = (f) => state.items.filter(i => i.id !== f.id && encloses(f, i));
@@ -1670,7 +1702,7 @@ function positionScaleOverlay(items) {
 }
 
 function enterScaleMode(items) {
-  const movable = items.filter(i => !i.locked && !isItemInLockedFrame(i.id));
+  const movable = items.filter(notLocked());
   if (movable.length < 2) return;
   pushUndo();
   const originals = movable.map(i => ({ id: i.id, x: i.x, y: i.y, width: i.width || 200, height: i.height || 100 }));
@@ -1760,7 +1792,12 @@ function exitScaleMode() {
 /* ── Undo / redo ── */
 const undoStack = [], redoStack = [];
 const snapshot = () => JSON.stringify(state.items);
-function pushUndo(snap = snapshot()) { if (undoStack[undoStack.length - 1] === snap) return; undoStack.push(snap); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
+const UNDO_CHARS = 48e6;   // about 100 MB. A step is a copy of every item, so big canvases keep fewer steps (never less than 10)
+function pushUndo(snap = snapshot()) {
+  if (undoStack[undoStack.length - 1] === snap) return; undoStack.push(snap); redoStack.length = 0;
+  let size = 0; for (const u of undoStack) size += u.length;
+  while (undoStack.length > 100 || (size > UNDO_CHARS && undoStack.length > 10)) size -= undoStack.shift().length;
+}
 function timeTravel(from, to) {
   Ed.finish(); const now = snapshot(); let s; do { s = from.pop(); } while (s === now && from.length);
   if (!s || s === now) { toast('Nothing to ' + (from === undoStack ? 'undo' : 'redo'), 1200); return; }
@@ -1814,7 +1851,7 @@ const Ed = {
     const empty = !linked.textContent.trim() && !linked.querySelector('hr,table,.cb-line');
     const was = JSON.parse(before).find(i => i.id === item.id), changed = !was || this.html() !== this.opened;
     this.id = null; this.root = this.el = this.item = this.range = null; this.timer = null;
-    root.contentEditable = 'false'; el.classList.remove('editing'); el._src = null;
+    root.contentEditable = 'false'; el.classList.remove('editing'); el._src = el._sig = null;
     if (document.activeElement === root) root.blur(); getSelection().removeAllRanges();
     if (empty) { state.items = state.items.filter(i => i !== item); state.items.forEach(i => { if (i.noteItemId === item.id) delete i.noteItemId; }); state.selectedIds.delete(item.id); if (!isNew) pushUndo(before); }
     else if (changed) {
@@ -2189,7 +2226,7 @@ const Popup = {
 
 /* ── Commands: the single source for keys, the palette, menus, tooltips and the shortcut sheet ──
    ctx: canvas = not typing · edit = inside a note · any = everywhere */
-const editable = () => selectedItems().filter(i => !isItemInLockedFrame(i.id));
+const editable = () => selectedItems().filter(notLocked());
 const one = () => { const s = editable(); return s.length === 1 ? s[0] : null; };
 const CMDS = [
   { id: 'select', g: 'Tools', label: 'Select tool', keys: ['V'], run: () => setTool('select') },
@@ -2206,7 +2243,7 @@ const CMDS = [
   { id: 'paste', g: 'Edit', label: 'Paste at the pointer (text, images, files, items)', keys: ['Mod+V'], native: true, hidden: true },
   { id: 'duplicate', g: 'Edit', label: 'Duplicate', keys: ['Mod+D'], need: 1, run: () => duplicateItems(editable()) },
   { id: 'delete', g: 'Edit', label: 'Delete', keys: ['Delete', 'Backspace'], need: 1, run: () => deleteItems(editable()) },
-  { id: 'selectAll', g: 'Edit', label: 'Select all', keys: ['Mod+A'], run: () => { state.items.forEach(i => { if (!isItemInLockedFrame(i.id)) state.selectedIds.add(i.id); }); updateSelectionVisuals(); updateContextToolbar(); } },
+  { id: 'selectAll', g: 'Edit', label: 'Select all', keys: ['Mod+A'], run: () => { state.items.filter(notLocked()).forEach(i => state.selectedIds.add(i.id)); updateSelectionVisuals(); updateContextToolbar(); } },
   { id: 'edit', g: 'Edit', label: 'Edit note / name frame / open file', keys: ['Enter', 'F2'], need: 1, run: () => { const i = one(); if (i) openItem(i, true); } },
   { id: 'nudge', g: 'Edit', label: 'Nudge (Shift = 10×). Nothing selected: pan', keys: ['Arrows'], hidden: true, native: true },
   { id: 'annotate', g: 'Edit', label: 'Draw on image…', need: 1, run: () => { const i = one(); if (i && i.type === 'image') openMarks(i); else toast('Select one image first', 1600); } },
@@ -2399,7 +2436,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (tool !== 'select') setTool('select'); else if (scaleMode) exitScaleMode(); else if (state.searchQuery) clearSearch(); else selectItem(null); return; }
   if (/^Arrow/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault(); const s = e.shiftKey ? 10 : 1, dx = e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, dy = e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0;
-    const items = withFrameContents(editable()).filter(i => !isItemInLockedFrame(i.id)); if (!items.length) { panBy(-dx * (s > 1 ? 24 : 60), -dy * (s > 1 ? 24 : 60)); return; }
+    const items = withFrameContents(editable()).filter(notLocked()); if (!items.length) { panBy(-dx * (s > 1 ? 24 : 60), -dy * (s > 1 ? 24 : 60)); return; }
     if (Date.now() - lastNudge > 800) pushUndo(); lastNudge = Date.now(); items.forEach(i => { i.x += dx; i.y += dy; i.modifiedAt = Date.now(); }); placeItems(items); scheduleSave();
   }
 });
@@ -2460,7 +2497,7 @@ viewport.addEventListener('contextmenu', (e) => { if (!(Ed.id && e.target.closes
 function onScrollbar(e) { const t = e.target; if (!t.classList.contains('text-content')) return false; const r = t.getBoundingClientRect(); return t.scrollHeight > t.clientHeight && (e.clientX - r.left) / state.zoom >= t.clientWidth; }
 function onCheckbox(e, line) { const r = line.getBoundingClientRect(); return (e.clientX - r.left) / state.zoom < 21; }
 function marquee(e) {
-  const box = $('lasso'), w0 = screenToWorld(e.clientX, e.clientY), keep = e.shiftKey || e.metaKey || e.ctrlKey, base = keep ? new Set(state.selectedIds) : new Set(), rects = state.items.filter(i => !isItemInLockedFrame(i.id)); box.className = '';
+  const box = $('lasso'), w0 = screenToWorld(e.clientX, e.clientY), keep = e.shiftKey || e.metaKey || e.ctrlKey, base = keep ? new Set(state.selectedIds) : new Set(), rects = state.items.filter(notLocked()); box.className = '';
   track(e, { edge: true, onMove: ev => {
     const w1 = screenToWorld(ev.clientX, ev.clientY), r = { l: Math.min(w0.x, w1.x), t: Math.min(w0.y, w1.y), r: Math.max(w0.x, w1.x), b: Math.max(w0.y, w1.y) };
     Object.assign(box.style, { display: 'block', left: r.l * state.zoom + state.pan.x + 'px', top: r.t * state.zoom + state.pan.y + 'px', width: (r.r - r.l) * state.zoom + 'px', height: (r.b - r.t) * state.zoom + 'px' });
@@ -2491,7 +2528,7 @@ function startMove(e, picked, lead, onClick) {
   const begin = () => {
     before = Ed.id ? null : snapshot();
     if (e.altKey && !Ed.id) { const c = cloneItems(withFrameContents(picked)); state.items.push(...c.items); lead = byId(c.map.get(lead.id)); state.selectedIds = new Set(picked.map(p => c.map.get(p.id))); renderAll(); items = c.items; }
-    else items = (e.metaKey || e.ctrlKey ? picked : withFrameContents(picked)).filter(i => !isItemInLockedFrame(i.id));
+    else items = (e.metaKey || e.ctrlKey ? picked : withFrameContents(picked)).filter(notLocked());
     start = new Map(items.map(i => [i.id, { x: i.x, y: i.y }])); others = state.items.filter(i => !start.has(i.id) && itemElements.get(i.id).style.display !== 'none');
   };
   track(e, { edge: true, onMove: ev => {
@@ -2588,7 +2625,7 @@ async function setDue() {
   pushUndo(); s.forEach(i => { i.tags = (i.tags || []).filter(t => !/^due:/i.test(t)); if (d) i.tags.push('due:' + d); i.modifiedAt = Date.now(); }); renderAll(); scheduleSave(); toast(d ? 'Due ' + dueLabel(d) : 'Due date removed', 1500);
 }
 function arrange(items, how) {
-  const m = items.filter(i => !isItemInLockedFrame(i.id)); if (m.length < 2) return; pushUndo(); const b = bounds(m), gap = 20, at = new Map(m.map(i => [i.id, { x: i.x, y: i.y }])), kids = new Map(m.filter(i => i.type === 'frame').map(f => [f.id, frameContents(f).filter(c => !m.includes(c))]));
+  const m = items.filter(notLocked()); if (m.length < 2) return; pushUndo(); const b = bounds(m), gap = 20, at = new Map(m.map(i => [i.id, { x: i.x, y: i.y }])), kids = new Map(m.filter(i => i.type === 'frame').map(f => [f.id, frameContents(f).filter(c => !m.includes(c))]));
   if (how === 'grid') { const n = Math.ceil(Math.sqrt(m.length)), cw = Math.max(...m.map(i => i.width)) + gap; m.sort((p, q) => p.y - q.y || p.x - q.x); let y = b.t; for (let k = 0; k < m.length; k += n) { const row = m.slice(k, k + n); row.forEach((i, c) => { i.x = b.l + c * cw; i.y = y; }); y += Math.max(...row.map(i => i.height)) + gap; } }
   else if (how === 'row') { m.sort((p, q) => p.x - q.x); let x = b.l; m.forEach(i => { i.x = x; i.y = b.t; x += i.width + gap; }); }
   else if (how === 'column') { m.sort((p, q) => p.y - q.y); let y = b.t; m.forEach(i => { i.x = b.l; i.y = y; y += i.height + gap; }); }
@@ -2653,7 +2690,17 @@ async function attachImagesToNote(note, files) {   // pasted while writing: pict
   const made = await (async () => { const keep = [...state.selectedIds]; const m = await addFiles(files, note.x + note.width + 28, note.y); state.selectedIds = new Set(keep); return m; })();
   const n = byId(note.id); if (made.length && n && !n.linkedImageId) { n.linkedImageId = made[0].id; made[0].noteItemId = n.id; } renderAll(); scheduleSave(); if (Ed.id) Ed.restore(); if (made.length) toast('Image placed beside this note');
 }
-async function openFileItem(item) { try { const f = await storage.readFrom('files', item.file), url = URL.createObjectURL(f); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { toast('Could not open ' + (item.originalName || item.file)); } }
+const VIEWABLE = { pdf: 'application/pdf', txt: 'text/plain', text: 'text/plain', md: 'text/plain', log: 'text/plain', csv: 'text/plain', json: 'text/plain', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+// Only harmless kinds are shown in a tab, and always as the type named here, never the type the file claims.
+// Anything else (a web page, an SVG, a script) is downloaded instead: opened from here it would run as part of this app and could read your folders.
+async function openFileItem(item) {
+  try {
+    const f = await storage.readFrom('files', item.file), name = item.originalName || item.file, type = VIEWABLE[(name.split('.').pop() || '').toLowerCase()];
+    const url = URL.createObjectURL(type ? new Blob([f], { type }) : f); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (type) { window.open(url, '_blank', 'noopener'); return; }
+    const a = el_('a'); a.href = url; a.download = name; a.rel = 'noopener'; a.click(); toast('Downloaded “' + name + '”. Open it from your Downloads folder.', 4000);
+  } catch (e) { toast('Could not open ' + (item.originalName || item.file)); }
+}
 ['file-input', 'doc-input'].forEach(id => { $(id).onchange = (e) => { const f = [...e.target.files], w = pointerWorld(); e.target.value = ''; if (f.length) addFiles(f, w.x, w.y); }; });
 viewport.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 viewport.addEventListener('drop', (e) => { const f = [...e.dataTransfer.files]; if (!f.length) return; e.preventDefault(); const w = screenToWorld(e.clientX, e.clientY); addFiles(f, w.x, w.y); });
@@ -2880,6 +2927,12 @@ function getItemIcon(item) {
   return '\u{1F4C4}';
 }
 
+const SB_ROWS = 100;
+// Long lists show their first rows only: the Outline is redrawn after every change
+function sbRows(list, items, key) {
+  const all = collapsedGroups.has('all:' + key) || items.length <= SB_ROWS + 20; (all ? items : items.slice(0, SB_ROWS)).forEach(i => list.appendChild(buildSbItem(i)));
+  if (!all) { const more = el_('div', 'sb-item sb-more', `Show all ${items.length}…`); more.onclick = () => { collapsedGroups.add('all:' + key); renderSidebar(); }; list.appendChild(more); }
+}
 function buildSbItem(item) {
   const row = document.createElement('div');
   row.className = 'sb-item';
@@ -2954,7 +3007,7 @@ function markThumb(item, m) {   // the marked part of the picture
 }
 async function openAsk(r, a) {   // go to the exact line or mark and point it out
   await openRecord(r); const item = byId(r.itemId), el = item && itemElements.get(item.id); if (!el) return; el.style.display = '';
-  const t = a.kind === 'line' ? el.querySelectorAll('.cb-line')[a.ref] : a.kind === 'mark' ? el.querySelector(`.mark-n[data-mark="${a.ref}"]`) : el; if (!t) return;
+  const t = a.kind === 'line' ? el.querySelectorAll('.cb-line')[a.ref] : a.kind === 'mark' ? el.querySelector(`.mark-n[data-mark="${CSS.escape(a.ref)}"]`) : el; if (!t) return;
   if (a.kind === 'line') { const tc = el.querySelector('.text-content'); if (tc.scrollHeight > tc.clientHeight + 1) tc.scrollTop = Math.max(0, t.offsetTop - 24); }
   t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1900);
 }
@@ -3000,8 +3053,8 @@ async function renderFollowView(body) {
 function renderFramesView(body, items) {
   const pos = (a, b) => a.y - b.y || a.x - b.x, frames = items.filter(i => i.type === 'frame').sort(pos), used = new Set();
   if (!frames.length) { body.appendChild(el_('div', 'sb-empty', 'Frames are the chapters of a canvas. Select some notes, right-click and choose “Put in a frame”, then give it a name.')); return; }
-  frames.forEach(f => { const kids = frameContents(f).filter(i => i.type !== 'frame').sort(pos), list = sbGroup(body, 'frame:' + f.id, f.title || 'Untitled frame', kids.length), head = list.previousSibling, go = el_('button', 'sb-group-focus', '→'); go.title = 'Go to this frame'; go.onclick = (e) => { e.stopPropagation(); pushNavHistory(); selectItem(f.id); zoomToSelection([f]); }; head.appendChild(go); kids.forEach(i => { used.add(i.id); list.appendChild(buildSbItem(i)); }); });
-  const loose = items.filter(i => i.type !== 'frame' && !used.has(i.id)).sort(pos); if (loose.length) { const l = sbGroup(body, 'frame:none', 'Not in a frame', loose.length); loose.forEach(i => l.appendChild(buildSbItem(i))); }
+  frames.forEach(f => { const kids = frameContents(f).filter(i => i.type !== 'frame').sort(pos), list = sbGroup(body, 'frame:' + f.id, f.title || 'Untitled frame', kids.length), head = list.previousSibling, go = el_('button', 'sb-group-focus', '→'); go.title = 'Go to this frame'; go.onclick = (e) => { e.stopPropagation(); pushNavHistory(); selectItem(f.id); zoomToSelection([f]); }; head.appendChild(go); kids.forEach(i => used.add(i.id)); sbRows(list, kids, 'frame:' + f.id); });
+  const loose = items.filter(i => i.type !== 'frame' && !used.has(i.id)).sort(pos); if (loose.length) { const l = sbGroup(body, 'frame:none', 'Not in a frame', loose.length); sbRows(l, loose, 'frame:none'); }
 }
 
 function renderSidebar() {
@@ -3083,7 +3136,7 @@ function renderTagsView(body, items) {
 
     const itemsContainer = document.createElement('div');
     itemsContainer.className = 'sb-group-items';
-    groupItems.forEach(item => itemsContainer.appendChild(buildSbItem(item)));
+    sbRows(itemsContainer, groupItems, 'tag:' + tag);
 
     group.appendChild(header);
     group.appendChild(itemsContainer);
@@ -3168,7 +3221,7 @@ function renderTimelineView(body, items) {
 
     const itemsContainer = document.createElement('div');
     itemsContainer.className = 'sb-group-items';
-    bucket.items.forEach(item => itemsContainer.appendChild(buildSbItem(item)));
+    sbRows(itemsContainer, bucket.items, bucket.key);
 
     group.appendChild(header);
     group.appendChild(itemsContainer);
