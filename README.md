@@ -250,6 +250,13 @@ Things you want to ask or look into later are collected in one list, wherever yo
 
 After a browser restart Chrome may forget access to other folders. Search then shows a "Reconnect" row for each; click it to refresh that workspace.
 
+## Privacy and safety
+
+- Notes, images and files stay in the folder you picked. The page's security policy blocks it from contacting any site; the one exception is Google Fonts, which supplies the typefaces.
+- Text you paste, or a `canvas.json` you got from somewhere else, is cleaned before it is shown: scripts, forms, embedded pages, remote images and layout tricks are removed.
+- Attached files: PDFs, plain text and common images open in a new tab. Anything else, such as a saved web page or an SVG, is downloaded instead of opened, because opened from here it would run as part of this app and could read your folders.
+- Undo history keeps up to 100 steps, fewer on very large canvases so it stays within about 100 MB of memory.
+
 ## Files in a workspace
 
 `canvas.json` (everything you wrote), `keys.json` (your shortcuts, optional), `images/`, `files/`, `backups/`.
