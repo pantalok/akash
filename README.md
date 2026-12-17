@@ -57,19 +57,13 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 | Open link while writing | Cmd/Ctrl + click |
 | Menu | Right-click |
 
-### Tools
+### Shortcuts
+
+Only familiar shortcuts are on to begin with. There is nothing else to learn: `Cmd/Ctrl + K` finds any action by name, and right-click shows what you can do with a note.
 
 | Action | Keys |
 |---|---|
-| Select tool | `V` |
-| Hand tool (drag to pan) | `H` |
-| New note at the pointer | `N` or `T` |
-| Draw a frame | `F` |
-
-### Edit
-
-| Action | Keys |
-|---|---|
+| New note at the pointer | `N` |
 | Undo | `Cmd/Ctrl + Z` |
 | Redo | `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` |
 | Cut | `Cmd/Ctrl + X` |
@@ -79,83 +73,94 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 | Delete | `Delete` or `Backspace` |
 | Select all | `Cmd/Ctrl + A` |
 | Edit note / name frame / open file | `Enter` or `F2` |
-| Open the right-click menu | `Menu` key or `Shift + F10` |
-| Nudge (Shift = 10×). Nothing selected: pan | `Arrow keys` |
-| Bring to front | `]` |
-| Send to back | `[` |
-| Frame the selection | `Cmd/Ctrl + Alt + G` |
-| Lock | `Cmd/Ctrl + Shift + L` |
-
-### Organize
-
-| Action | Keys |
-|---|---|
-| Edit tags | `#` |
-| Mark as action item | `A` |
-| Mark action done | `Cmd/Ctrl + Enter` |
-| Set due date… | `Shift + D` |
-| Bookmark | `P` |
-| Best fit for reading (long notes) | `Shift + F` |
-| Collapse / expand note | `C` |
-| Copy link to item (paste in any workspace) | `Cmd/Ctrl + Shift + C` |
-
-### View
-
-| Action | Keys |
-|---|---|
 | Zoom in | `Cmd/Ctrl + =` |
 | Zoom out | `Cmd/Ctrl + -` |
 | Zoom to 100% | `Cmd/Ctrl + 0` |
-| Fit everything | `Shift + 1` |
-| Zoom to selection | `Shift + 2` |
-| Minimap | `M` |
-| Outline panel | `\` |
-| Daily log | `D` |
-
-### Find & go
-
-| Action | Keys |
-|---|---|
 | Command palette / jump to anything | `Cmd/Ctrl + K` |
-| Search this canvas | `Cmd/Ctrl + F` or `/` |
+| Search this canvas | `Cmd/Ctrl + F` |
 | Search all workspaces | `Cmd/Ctrl + Shift + F` |
 | Back | `Alt + ←` |
 | Forward | `Alt + →` |
 | Open or create a workspace folder… | `Cmd/Ctrl + O` |
 | Shortcuts & settings | `?` |
-
-### File
-
-| Action | Keys |
-|---|---|
 | Save now (it also saves by itself) | `Cmd/Ctrl + S` |
-
-### Writing
-
-| Action | Keys |
-|---|---|
 | Finish editing | `Esc` |
 | New line inside a bullet | `Shift + Enter` |
 | Indent | `Tab` |
 | Outdent | `Shift + Tab` |
 | Move line up | `Alt + Shift + ↑`, on Windows also `Alt + ↑` |
 | Move line down | `Alt + Shift + ↓`, on Windows also `Alt + ↓` |
-| Tick to-do (elsewhere: finish) | `Cmd/Ctrl + Enter` |
 | Bold | `Cmd/Ctrl + B` |
 | Italic | `Cmd/Ctrl + I` |
 | Underline | `Cmd/Ctrl + U` |
-| Strikethrough | `Cmd/Ctrl + Shift + X` or `Cmd/Ctrl + Shift + S` |
-| Inline code | `Cmd/Ctrl + E` |
 | Link | `Cmd/Ctrl + K` |
-| Numbered list | `Cmd/Ctrl + Shift + 7` |
-| Bullet list | `Cmd/Ctrl + Shift + 8` |
-| To-do list | `Cmd/Ctrl + Shift + 9` |
-| Normal text | `Cmd/Ctrl + Alt + 0` |
-| Heading 1 | `Cmd/Ctrl + Alt + 1` |
-| Heading 2 | `Cmd/Ctrl + Alt + 2` |
-| Heading 3 | `Cmd/Ctrl + Alt + 3` |
-| Clear formatting | `Cmd/Ctrl + \` |
 | Paste without formatting | `Cmd/Ctrl + Shift + V` |
+| Nudge (Shift = 10×). Nothing selected: pan | `Arrow keys` |
+| Open the right-click menu | `Menu` key or `Shift + F10` |
+
+### More shortcuts (off by default)
+
+Press `?` and set **Shortcuts** to **All** to turn these on. Single letters work while you are not typing in a note.
+
+| Action | Keys | Name in `keys.json` |
+|---|---|---|
+| Select tool | `V` | `select` |
+| Hand tool (drag to pan) | `H` | `hand` |
+| Draw a frame | `F` | `frame` |
+| Bring to front | `]` | `front` |
+| Send to back | `[` | `back` |
+| Frame the selection | `Cmd/Ctrl + Alt + G` | `frameSel` |
+| Lock | `Cmd/Ctrl + Shift + L` | `lock` |
+| Edit tags | `#` | `tags` |
+| Mark as action item | `A` | `action` |
+| Mark action done | `Cmd/Ctrl + Enter` | `doneTag` |
+| Set due date… | `Shift + D` | `due` |
+| Bookmark | `P` | `pin` |
+| Collapse / expand note | `C` | `collapse` |
+| Best fit for reading (long notes) | `Shift + F` | `bestFit` |
+| Copy link to item (paste in any workspace) | `Cmd/Ctrl + Shift + C` | `copyLink` |
+| Fit everything | `Shift + 1` | `fit` |
+| Zoom to selection | `Shift + 2` | `fitSel` |
+| Minimap | `M` | `minimap` |
+| Outline panel | `\` | `outline` |
+| Daily log | `D` | `daily` |
+| Tick to-do (elsewhere: finish) | `Cmd/Ctrl + Enter` | `check` |
+| Strikethrough | `Cmd/Ctrl + Shift + X` or `Cmd/Ctrl + Shift + S` | `strike` |
+| Inline code | `Cmd/Ctrl + E` | `code` |
+| Numbered list | `Cmd/Ctrl + Shift + 7` | `numbers` |
+| Bullet list | `Cmd/Ctrl + Shift + 8` | `bullets` |
+| To-do list | `Cmd/Ctrl + Shift + 9` | `todo` |
+| Normal text | `Cmd/Ctrl + Alt + 0` | `body` |
+| Heading 1 | `Cmd/Ctrl + Alt + 1` | `h1` |
+| Heading 2 | `Cmd/Ctrl + Alt + 2` | `h2` |
+| Heading 3 | `Cmd/Ctrl + Alt + 3` | `h3` |
+| Clear formatting | `Cmd/Ctrl + \` | `clearFmt` |
+| New note / search, extra keys | `T` / `/` | `note` / `find` |
+
+### Your own keys
+
+Press `?`, then **Choose your own keys…**, click an action and press the new key. Your keys are kept in this browser and work in every workspace.
+
+To keep them in a file instead, choose **Save them as keys.json in this folder**, or write the file yourself next to `canvas.json`:
+
+```json
+{
+  "preset": "simple",
+  "wheel": "zoom",
+  "drag": "select",
+  "keys": {
+    "frame": "F",
+    "daily": ["Ctrl+J", "F4"],
+    "save": ""
+  }
+}
+```
+
+- `preset` is `simple` or `all`; `wheel` is `pan` or `zoom`; `drag` is `select` or `pan`. Everything is optional.
+- Give an action one key, a list of keys, or `""` for none. `Ctrl`, `Cmd` and `Mod` all mean Cmd on a Mac and Ctrl elsewhere.
+- While a workspace with a `keys.json` is open, that file decides the keys. Changes you make in the app are written to it, and edits you make to the file are picked up when you return to the page.
+- A file saved from the app lists every action name under `_actions`.
+- Entries that can't work are skipped with a message: unknown names, keys the browser keeps for itself (such as `Ctrl + W`), and keys used twice. Cut, copy, paste and Esc are fixed.
 
 ### Typing shortcuts inside a note
 
@@ -174,16 +179,16 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 
 Pasting a long text shapes the note to your screen: a comfortable column first, then a wider one, then two or three columns. If it still can't fit, it becomes a screen-high page: scroll over it to read.
 
-- `Shift + F` does the same for any selected note, for example tall ones from v1.
-- Right-click a note and pick 1, 2 or 3 **Columns** to choose yourself.
+- Right-click a note and choose **Best fit for reading** to do the same for any note, for example tall ones from v1.
+- Right-click and pick 1, 2 or 3 **Columns** to choose yourself.
 - A size you set by hand is kept.
 
 ## Tracking work
 
-- **To-dos** inside notes are collected in the Outline (`\`), under Actions. Tick them there or on the note.
-- **Action items**: press `A`. Tags `p1`, `p2`, `p3` set priority, `1:1/name` sets the owner, `done` closes it.
-- **Due dates**: press `Shift + D`, or use a tag such as `due:fri`, `due:+3d` or `due:2026-12-25`.
-- **Daily log**: press `D`. Unfinished entries carry over from the last day you logged. Add `#followup` to keep an entry in view.
+- **To-dos** inside notes are collected in the Outline (top-left button), under Actions. Tick them there or on the note.
+- **Action items**: right-click a note and choose **Mark as action**. Tags `p1`, `p2`, `p3` set priority, `1:1/name` sets the owner, `done` closes it.
+- **Due dates**: right-click and choose **Set due date**, or use a tag such as `due:fri`, `due:+3d` or `due:2026-12-25`.
+- **Daily log**: a tab in the Outline. Unfinished entries carry over from the last day you logged. Add `#followup` to keep an entry in view.
 - **Frames** tab: named frames act as the table of contents.
 
 ## Search
@@ -206,4 +211,4 @@ After a browser restart Chrome may forget access to other folders. Search then s
 
 ## Files in a workspace
 
-`canvas.json` (everything you wrote), `images/`, `files/`, `backups/`.
+`canvas.json` (everything you wrote), `keys.json` (your shortcuts, optional), `images/`, `files/`, `backups/`.
