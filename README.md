@@ -1,6 +1,6 @@
 # Ak@sh
 
-A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk, and pick a folder. Your notes stay in that folder. The page's security policy blocks it from sending data anywhere; the only outside request is for Google Fonts.
+A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page's security policy blocks it from sending data anywhere; the only outside request is for Google Fonts.
 
 The previous version is the git tag `v1`.
 
@@ -260,3 +260,20 @@ After a browser restart Chrome may forget access to other folders. Search then s
 ## Files in a workspace
 
 `canvas.json` (everything you wrote), `keys.json` (your shortcuts, optional), `images/`, `files/`, `backups/`.
+
+## The code
+
+No build step and nothing to install. `index.html` holds the page and loads the rest with relative paths, so it works the same from GitHub Pages, any other web folder, or straight from disk.
+
+| File | What is in it |
+|---|---|
+| `index.html` | The page layout |
+| `css/app.css` | All styling |
+| `js/core.js` | Settings, dialogs, saving, workspaces, history |
+| `js/data.js` | Search index, links, HTML and Markdown, to-dos, tags, people, follow-ups |
+| `js/canvas.js` | Pan, zoom, drawing items, toolbar, locks, undo |
+| `js/editor.js` | The note editor |
+| `js/input.js` | Commands, keys, mouse, clipboard, files, image marks, menus |
+| `js/panels.js` | Outline, daily log, search, tour, start-up |
+
+The six scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
