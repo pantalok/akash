@@ -1,0 +1,350 @@
+/* Ak@sh · js/core.js
+   No build step: index.html loads css/app.css and the six files in js/ in the order below (search for "── Name" to jump).
+
+
+   Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
+   Data          Search index across workspaces · Links between canvases · HTML / Markdown helpers · To-dos, tags and due dates · People (@name) and follow-ups
+   Canvas        View: pan, zoom, drawing items · Bottom toolbar · Locks · Undo / redo
+   Writing       Note editor · "/" block menu and "#" tag suggestions at the caret
+   Input         Commands · Which keys are on · Tools and pointer · Item operations · Cut / copy / paste · Images and files · Marks on an image · Menus · Command palette · Shortcut sheet & settings
+   Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
+
+   Three rules the code relies on:
+   1. state.items is the only source of truth. The DOM is redrawn from it by renderAll(), which skips items whose data has not changed.
+   2. Note HTML is never trusted: it passes through sanitizeHtml() (allow-lists) before it reaches the page, whether typed, pasted or loaded.
+   3. Every command lives once in CMDS; keys, menus, the palette, tooltips and the shortcut sheet are all generated from it. */
+'use strict';
+
+// Fonts were requested without holding up the first paint; switch them on now
+{ const f = document.getElementById('fonts'); if (f) f.media = 'all'; }
+
+const $ = (id) => document.getElementById(id);
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const uid = () => Math.random().toString(36).slice(2, 11);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const el_ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ── Preferences (per browser) ── */
+const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', custom: {} }, (() => { try { const v = JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })());
+let keyFile = null;   // keys.json of the open workspace; it wins over the settings kept in this browser
+const MOUSE_OPTS = { wheel: ['pan', 'zoom'], drag: ['select', 'pan'] };
+const opt = (k) => keyFile && MOUSE_OPTS[k].includes(keyFile[k]) ? keyFile[k] : settings[k];
+function setSetting(k, v) { settings[k] = v; localStorage.setItem('akash_v2_settings', JSON.stringify(settings)); }
+
+/* ── Toast + dialog (replace alert / confirm / prompt) ── */
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  $('toast').textContent = msg; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms);
+}
+let dialogClose = null;
+// dialog({title, message, input?, buttons:[{label, value, primary}]}) → value, or the input text, or null when dismissed
+function dialog({ title, message = '', input = null, placeholder = '', buttons = [{ label: 'Cancel', value: null }, { label: 'OK', value: true, primary: true }] }) {
+  if (dialogClose) dialogClose(null);
+  return new Promise(resolve => {
+    const back = $('modal-backdrop'), field = $('modal-input'), prevFocus = document.activeElement;
+    $('modal-title').textContent = title; $('modal-message').textContent = message;
+    field.style.display = input === null ? 'none' : ''; field.value = input || ''; field.placeholder = placeholder;
+    const done = (v) => {
+      back.classList.remove('visible'); back.onkeydown = null; dialogClose = null;
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+      resolve(v === true && input !== null ? field.value.trim() : v);
+    };
+    dialogClose = done;
+    const bar = $('modal-actions'); bar.innerHTML = ''; let main = null;
+    buttons.forEach(b => {
+      const btn = el_('button', 'btn' + (b.primary ? ' primary' : ''), b.label);
+      btn.onclick = () => done(b.value); bar.appendChild(btn); if (b.primary) main = btn;
+    });
+    back.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done(null); }
+      if (e.key === 'Enter' && e.target === field) { e.preventDefault(); if (main) main.click(); }
+    };
+    back.classList.add('visible');
+    (input === null ? (main || bar.lastChild) : field).focus(); if (input !== null) field.select();
+  });
+}
+
+/* ── IndexedDB helpers ── */
+const META_DB = 'akashabodhi-meta-v3', META_STORE = 'workspaces', PROJECTS_KEY = 'recent_projects';
+const SEARCH_DB = 'akashabodhi-search-v1', SEARCH_STORE = 'searchitems';
+function openDb(name, version, upgrade) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, version);
+    req.onerror = () => reject(req.error); req.onsuccess = () => resolve(req.result);
+    req.onupgradeneeded = (e) => upgrade(e.target.result);
+  });
+}
+const idbReq = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+const idbGet = (db, store, key) => idbReq(db.transaction(store, 'readonly').objectStore(store).get(key));
+const idbSet = (db, store, key, value) => idbReq(db.transaction(store, 'readwrite').objectStore(store).put(value, key));
+
+/* ── Workspace folder on disk ──
+   canvas.json · images/ · files/ · backups/ (one per day, newest 14 kept) */
+class FolderStorage {
+  constructor(dirHandle) { this.dir = dirHandle; this.urlCache = new Map(); this.lastMod = null; this.queue = Promise.resolve(); }
+  // Returns null for a brand-new folder. Throws if canvas.json exists but cannot be read, so it is never mistaken for empty.
+  async readText() {
+    let fh;
+    try { fh = await this.dir.getFileHandle('canvas.json'); }
+    catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+    const file = await fh.getFile(); const text = await file.text();
+    this.lastMod = file.lastModified;
+    return text;
+  }
+  async readDoc() {
+    const text = await this.readText();
+    if (text === null) return { items: [] };
+    const doc = JSON.parse(text);
+    if (!doc || !Array.isArray(doc.items)) throw new SyntaxError('canvas.json has no items list');
+    this.loadedText = text;
+    return doc;
+  }
+  async loadImages(items) {
+    let dir; try { dir = await this.dir.getDirectoryHandle('images'); } catch (e) { return; }
+    await Promise.all(items.filter(i => i.type === 'image' && i.file).map(async i => {
+      try { this.urlCache.set(i.file, URL.createObjectURL(await (await dir.getFileHandle(i.file)).getFile())); }
+      catch (e) { console.warn('Missing image:', i.file); }
+    }));
+  }
+  release() { this.urlCache.forEach(u => URL.revokeObjectURL(u)); this.urlCache.clear(); }
+  async changedOnDisk() {
+    try { return this.lastMod !== null && (await (await this.dir.getFileHandle('canvas.json')).getFile()).lastModified !== this.lastMod; }
+    catch (e) { return false; }
+  }
+  // Writes are queued so two saves can never interleave
+  saveCanvas(text) {
+    const run = async () => {
+      if (await this.changedOnDisk()) { const err = new Error('canvas.json was changed by someone else'); err.name = 'Conflict'; throw err; }
+      const fh = await this.dir.getFileHandle('canvas.json', { create: true });
+      const w = await fh.createWritable(); await w.write(text); await w.close();
+      this.lastMod = (await fh.getFile()).lastModified;
+    };
+    const p = this.queue.then(run); this.queue = p.catch(() => {}); return p;
+  }
+  async writeTo(folder, name, blob) {
+    const fh = await (await this.dir.getDirectoryHandle(folder, { create: true })).getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(blob); await w.close();
+  }
+  async readFrom(folder, name) { return (await (await this.dir.getDirectoryHandle(folder)).getFileHandle(name)).getFile(); }
+  async writeImage(name, blob) { await this.writeTo('images', name, blob); this.urlCache.set(name, URL.createObjectURL(blob)); }
+  getImageUrl(name) { return this.urlCache.get(name); }
+  async listBackups() {
+    const out = [];
+    try { for await (const [name, h] of (await this.dir.getDirectoryHandle('backups')).entries()) if (h.kind === 'file' && name.endsWith('.json')) out.push(name); } catch (e) {}
+    return out.sort().reverse();
+  }
+  async dailyBackup() {
+    if (!this.loadedText || this.loadedText.length < 40) return;
+    const name = 'canvas-' + todayDateStr() + '.json', have = await this.listBackups();
+    if (have.includes(name)) return;
+    await this.writeTo('backups', name, this.loadedText);
+    const dir = await this.dir.getDirectoryHandle('backups');
+    for (const old of have.filter(n => /^canvas-\d{4}-\d\d-\d\d\.json$/.test(n)).slice(13)) await dir.removeEntry(old);
+  }
+}
+
+/* ── App state ── */
+let metaDb = null, storage = null, recentProjects = [], currentProjectId = null, searchDb = null;
+const state = { items: [], selectedIds: new Set(), pan: { x: 0, y: 0 }, zoom: 1, searchQuery: '', dailyNotes: {} };
+let docExtra = {};                        // unknown top-level keys in canvas.json are preserved
+const itemElements = new Map();
+const viewport = $('viewport'), world = $('world'), emptyState = $('empty-state');
+const hubUI = $('project-hub'), appUI = $('app-container');
+let minimapVisible = false, mmRaf = null, mmTransform = null;
+const mousePos = { x: innerWidth / 2, y: innerHeight / 2 };
+window.addEventListener('pointermove', (e) => { mousePos.x = e.clientX; mousePos.y = e.clientY; }, true);
+const byId = (id) => state.items.find(i => i.id === id);
+const selectedItems = () => state.items.filter(i => state.selectedIds.has(i.id));
+
+/* ── Saving ── */
+let saveTimer = null, saveIsView = false, dirty = false, saveBlocked = false, lastSavedContent = '';
+const contentKey = () => JSON.stringify([state.items, state.dailyNotes]);
+function setSaveStatus(s, title = '') { const e = $('save-status'); e.textContent = { saved: '✓ saved', saving: 'saving…', error: '⚠ not saved' }[s] || ''; e.className = s === 'error' ? 'error' : ''; e.title = title; }
+function scheduleSave() { if (!storage) return; dirty = true; saveIsView = false; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
+// The view (pan, zoom) is saved too, but there is no hurry: scrolling around must not rewrite the file twice a second
+function scheduleViewSave() { if (!storage) return; dirty = true; if (saveTimer && !saveIsView) return; saveIsView = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 4000); }
+async function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!storage || saveBlocked) return false;
+  Ed.sync();
+  const st = storage, key = contentKey();
+  const text = JSON.stringify({ ...docExtra, version: 2, items: state.items, pan: state.pan, zoom: state.zoom, dailyNotes: state.dailyNotes }, null, 2);
+  setSaveStatus('saving');
+  try {
+    await st.saveCanvas(text);
+    if (st !== storage) return true;
+    dirty = saveTimer !== null; setSaveStatus(dirty ? 'saving' : 'saved');
+    if (key !== lastSavedContent) { lastSavedContent = key; scheduleIndex(); }
+    return true;
+  } catch (e) {
+    if (st !== storage) return false;
+    if (e.name === 'Conflict') { await resolveConflict(); return !dirty; }
+    setSaveStatus('error', e.message); toast('Could not save: ' + e.message + '. Your changes are still on screen.', 6000);
+    return false;
+  }
+}
+// canvas.json changed underneath us (another tab, v1, or a synced drive)
+async function resolveConflict() {
+  if (saveBlocked) return;
+  const proj = recentProjects.find(p => p.id === currentProjectId), st = storage;
+  if (contentKey() === lastSavedContent && !Ed.id) { await bootCanvas(new FolderStorage(st.dir), proj); toast('Reloaded: this canvas was changed elsewhere'); return; }
+  saveBlocked = true;
+  const choice = await dialog({ title: 'Changed in two places', message: 'This canvas was also changed in another tab, app or synced computer. Whichever version you don’t keep is saved in the backups folder.',
+    buttons: [{ label: 'Load the other version', value: 'theirs' }, { label: 'Keep mine', value: 'mine', primary: true }] });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  try {
+    if (choice === 'theirs') {
+      await Ed.finish(); await st.writeTo('backups', 'conflict-' + stamp + '.json', JSON.stringify({ items: state.items, dailyNotes: state.dailyNotes }, null, 2));
+      saveBlocked = false; await bootCanvas(new FolderStorage(st.dir), proj);
+    } else {
+      const other = await st.readText(); if (other) await st.writeTo('backups', 'conflict-' + stamp + '.json', other);
+      saveBlocked = false; await saveNow();
+    }
+  } catch (e) { setSaveStatus('error', e.message); toast('Could not resolve the conflict: ' + e.message, 6000); }
+  finally { saveBlocked = false; }
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'hidden') { if (dirty) saveNow(); }
+  else if (storage && !saveBlocked && await storage.changedOnDisk()) resolveConflict();
+});
+window.addEventListener('pagehide', () => { if (dirty) saveNow(); });
+window.addEventListener('beforeunload', (e) => { Ed.sync(); if (dirty && storage && contentKey() !== lastSavedContent) { saveNow(); e.preventDefault(); } });
+
+/* ── Workspaces ── */
+async function init() {
+  try { metaDb = await openDb(META_DB, 1, db => { if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE); }); } catch (e) {}
+  if (metaDb) { try { recentProjects = await idbGet(metaDb, META_STORE, PROJECTS_KEY) || []; } catch (e) {} }
+  if (!('showDirectoryPicker' in window)) $('fsa-warning').style.display = 'block';
+  showProjectHub();
+}
+async function persistProjects() { if (metaDb) try { await idbSet(metaDb, META_STORE, PROJECTS_KEY, recentProjects); } catch (e) {} }
+function showProjectHub() {
+  appUI.style.display = 'none'; hubUI.classList.add('visible');
+  const list = $('hub-project-list'); list.innerHTML = '';
+  if (!recentProjects.length) { list.innerHTML = '<p style="color:var(--ink-faint); text-align:center;">No recent workspaces. Select a folder to begin.</p>'; return; }
+  [...recentProjects].sort((a, b) => b.lastOpened - a.lastOpened).forEach(proj => {
+    const card = el_('div', 'project-card');
+    card.innerHTML = `<div class="project-card-info"><h3>📁 ${escapeHtml(proj.name)}</h3><p>Last opened ${new Date(proj.lastOpened).toLocaleDateString()}</p></div><div class="project-card-actions"><button class="btn" title="Removes it from this list only. Your folder is not touched.">Remove</button></div>`;
+    card.onclick = () => openProject(proj);
+    card.querySelector('button').onclick = async (e) => { e.stopPropagation(); recentProjects = recentProjects.filter(p => p.id !== proj.id); await persistProjects(); showProjectHub(); };
+    list.appendChild(card);
+  });
+}
+// Folders are matched by identity, not by name, so two folders called "notes" stay separate
+async function registerFolder(handle) {
+  for (const p of recentProjects) { try { if (await p.handle.isSameEntry(handle)) { p.handle = handle; return p; } } catch (e) {} }
+  const proj = { id: 'dir_' + uid(), name: handle.name, handle, lastOpened: Date.now() };
+  recentProjects.push(proj); return proj;
+}
+async function pickFolder() {
+  if (!('showDirectoryPicker' in window)) { toast('This browser can’t open folders. Use Chrome or Edge on a computer.'); return; }
+  let handle; try { handle = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
+  await openProject(await registerFolder(handle));
+}
+async function ensurePermission(proj) {
+  if (await proj.handle.queryPermission({ mode: 'readwrite' }) === 'granted') return true;
+  return await proj.handle.requestPermission({ mode: 'readwrite' }) === 'granted';
+}
+async function openProject(proj) {
+  try {
+    if (!await ensurePermission(proj)) return false;
+    if (storage) { Ed.finish(); if (dirty && !await saveNow()) { toast('Staying here: this canvas has unsaved changes'); return false; } }
+    proj.lastOpened = Date.now(); await persistProjects();
+    return await bootCanvas(new FolderStorage(proj.handle), proj);
+  } catch (e) { toast('Could not open “' + proj.name + '”. Was the folder moved or deleted? (' + e.message + ')', 6000); return false; }
+}
+const switchToCanvas = openProject;   // name used by the sidebar views
+async function bootCanvas(next, proj) {
+  let doc;
+  try { doc = await next.readDoc(); }
+  catch (e) {
+    const backups = await next.listBackups();
+    const choice = await dialog({ title: 'This canvas can’t be read', message: `canvas.json in “${next.dir.name}” is damaged or unreadable (${e.message}). Nothing has been changed.` + (backups.length ? ` The latest backup is ${backups[0]}.` : ''),
+      buttons: backups.length ? [{ label: 'Leave it alone', value: null }, { label: 'Open latest backup', value: true, primary: true }] : [{ label: 'OK', value: null, primary: true }] });
+    if (!choice) return false;
+    try {
+      const damaged = await next.readText(); await next.writeTo('backups', 'damaged-' + Date.now() + '.json', damaged || '');
+      doc = JSON.parse(await (await next.readFrom('backups', backups[0])).text());
+    } catch (e2) { toast('That backup could not be opened either: ' + e2.message, 6000); return false; }
+  }
+  await next.loadImages(doc.items);
+  // Everything is loaded: swap over in one step so nothing from the old canvas can be saved into the new folder
+  clearTimeout(saveTimer); saveTimer = null; dirty = false;
+  Ed.discard(); closeOverlays();
+  if (storage) storage.release();
+  storage = next; currentProjectId = proj ? proj.id : null;
+  const { items, pan, zoom, dailyNotes, selectedIds, searchQuery, ...extra } = doc;
+  docExtra = extra;
+  state.items = items; state.pan = pan || { x: 0, y: 0 }; state.zoom = zoom || 1; state.dailyNotes = dailyNotes || {}; state.selectedIds.clear();
+  undoStack.length = 0; redoStack.length = 0; exitScaleMode();
+  itemElements.forEach(e => e.remove()); itemElements.clear();
+  lastSavedContent = contentKey();
+  hubUI.classList.remove('visible'); appUI.style.display = 'block';
+  $('workspace-name').textContent = next.dir.name; $('workspace-name').title = next.dir.name;
+  document.title = 'Ak@sh — ' + next.dir.name; setSaveStatus('saved');
+  renderAll(); updateNavButtons(); keyFile = null; loadKeyFile(next);
+  next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
+  indexCurrentWorkspace().then(reindexAll).catch(() => {});
+  if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done')) setTimeout(startTour, 400);
+  return true;
+}
+async function restoreBackup() {
+  const list = await storage.listBackups();
+  if (!list.length) { toast('No backups yet. One is made each day you open this canvas.'); return; }
+  const r = $('zoom-indicator').getBoundingClientRect();
+  openMenu(innerWidth / 2 - 130, 120, [{ header: 'Restore a backup' }, ...list.slice(0, 20).map(name => ({ label: name.replace(/\.json$/, ''), run: async () => {
+    try {
+      const doc = JSON.parse(await (await storage.readFrom('backups', name)).text());
+      const ok = await dialog({ title: 'Restore this backup?', message: `Replace what’s on the canvas with ${name} (${(doc.items || []).length} items)? You can undo this.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Restore', value: true, primary: true }] });
+      if (!ok) return;
+      pushUndo(); await storage.loadImages((doc.items || []).filter(i => !storage.getImageUrl(i.file)));
+      state.items = doc.items || []; state.selectedIds.clear();
+      if (doc.dailyNotes) state.dailyNotes = { ...doc.dailyNotes, ...state.dailyNotes };
+      renderAll(); scheduleSave(); toast('Backup restored');
+    } catch (e) { toast('Could not read that backup: ' + e.message); }
+  } }))]);
+}
+
+function toggleCanvasSwitcher() {
+  const panel = $('canvas-switcher');
+  if (panel.classList.contains('visible')) { panel.classList.remove('visible'); return; }
+  const list = $('canvas-switcher-list'); list.innerHTML = '';
+  [...recentProjects].sort((a, b) => b.lastOpened - a.lastOpened).forEach(proj => {
+    const row = el_('div', 'switcher-item' + (proj.id === currentProjectId ? ' current' : ''));
+    row.append(el_('div', 'switcher-item-icon', '\u{1F4C1}'), el_('div', 'switcher-item-name', proj.name), el_('div', 'switcher-item-meta', timeAgo(proj.lastOpened)));
+    row.onclick = () => { panel.classList.remove('visible'); if (proj.id !== currentProjectId) { pushNavHistory(); openProject(proj); } };
+    list.appendChild(row);
+  });
+  const actions = el_('div', 'switcher-actions'), open = el_('button', 'switcher-action');
+  open.append(el_('span', 'switcher-action-icon', '\u{1F4C2}'), 'Open or create a folder…');
+  open.onclick = () => { panel.classList.remove('visible'); pickFolder(); };
+  actions.appendChild(open); list.appendChild(actions);
+  const btn = $('brand-btn').getBoundingClientRect();
+  panel.style.top = (btn.bottom + 6) + 'px'; panel.style.left = btn.left + 'px'; panel.classList.add('visible');
+}
+
+/* ── Back / forward ── */
+const navHistory = []; let navHistoryIndex = -1, navHistoryPaused = false;
+function pushNavHistory() {
+  if (navHistoryPaused) return;
+  const entry = { projectId: currentProjectId, itemId: state.selectedIds.size === 1 ? [...state.selectedIds][0] : null, pan: { ...state.pan }, zoom: state.zoom };
+  const prev = navHistory[navHistoryIndex];
+  if (prev && prev.projectId === entry.projectId && prev.pan.x === entry.pan.x && prev.pan.y === entry.pan.y) return;
+  navHistory.splice(navHistoryIndex + 1); navHistory.push(entry);
+  if (navHistory.length > 100) navHistory.shift();
+  navHistoryIndex = navHistory.length - 1; updateNavButtons();
+}
+async function navGo(step) {
+  if (step < 0 && navHistoryIndex === navHistory.length - 1) { pushNavHistory(); }
+  const target = navHistory[navHistoryIndex + step]; if (!target) return;
+  navHistoryIndex += step; navHistoryPaused = true;
+  try {
+    if (target.projectId && target.projectId !== currentProjectId) { const proj = recentProjects.find(p => p.id === target.projectId); if (!proj || !await openProject(proj)) return; }
+    state.pan = { ...target.pan }; state.zoom = target.zoom; selectItem(target.itemId && byId(target.itemId) ? target.itemId : null); applyTransform();
+  } finally { navHistoryPaused = false; updateNavButtons(); }
+}
+function updateNavButtons() { $('nav-back-btn').classList.toggle('active', navHistoryIndex >= 0); $('nav-forward-btn').classList.toggle('active', navHistoryIndex < navHistory.length - 1); }
