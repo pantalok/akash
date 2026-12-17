@@ -175,6 +175,10 @@ To keep them in a file instead, choose **Save them as keys.json in this folder**
 | `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` | Formatting |
 | `#word` | Tags the note. Tab completes an existing tag. |
 
+## Tag and format bar
+
+Selecting a note shows a bar for tags, fonts and colors. If the Mac Dock or the Windows taskbar covers it, click the up/down arrow at its right end to move it to the top, or press `?` and set **Tag and format bar** to **Top**. The choice is remembered in this browser.
+
 ## Long notes
 
 Pasting a long text shapes the note to your screen: a comfortable column first, then a wider one, then two or three columns. If it still can't fit, it becomes a screen-high page: scroll over it to read.
