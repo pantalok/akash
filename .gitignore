@@ -1,0 +1,8 @@
+.DS_Store
+.claude/
+.codesum/
+
+# Workspaces hold private notes: never commit them
+temp/
+canvas.json
+backups/
