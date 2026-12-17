@@ -52,7 +52,7 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 | Move note while writing | Drag its “Move” tab |
 | Scroll a long note | Scroll over it, or drag its scrollbar |
 | Back / forward | Mouse side buttons |
-| View image full size | Double-click image |
+| Open an image large and draw on it | Double-click the image |
 | Rename frame | Double-click its title |
 | Open link while writing | Cmd/Ctrl + click |
 | Menu | Right-click |
@@ -113,7 +113,8 @@ Press `?` and set **Shortcuts** to **All** to turn these on. Single letters work
 | Lock | `Cmd/Ctrl + Shift + L` | `lock` |
 | Edit tags | `#` | `tags` |
 | Mark as action item | `A` | `action` |
-| Mark action done | `Cmd/Ctrl + Enter` | `doneTag` |
+| Follow up (whole note or image) | `Q` | `followUp` |
+| Mark as done | `Cmd/Ctrl + Enter` | `doneTag` |
 | Set due date… | `Shift + D` | `due` |
 | Bookmark | `P` | `pin` |
 | Collapse / expand note | `C` | `collapse` |
@@ -124,7 +125,7 @@ Press `?` and set **Shortcuts** to **All** to turn these on. Single letters work
 | Minimap | `M` | `minimap` |
 | Outline panel | `\` | `outline` |
 | Daily log | `D` | `daily` |
-| Tick to-do (elsewhere: finish) | `Cmd/Ctrl + Enter` | `check` |
+| Tick to-do or follow-up (elsewhere: finish) | `Cmd/Ctrl + Enter` | `check` |
 | Strikethrough | `Cmd/Ctrl + Shift + X` or `Cmd/Ctrl + Shift + S` | `strike` |
 | Inline code | `Cmd/Ctrl + E` | `code` |
 | Numbered list | `Cmd/Ctrl + Shift + 7` | `numbers` |
@@ -170,6 +171,8 @@ To keep them in a file instead, choose **Save them as keys.json in this folder**
 | `#`, `##`, `###` then space | Headings |
 | `-` or `1.` then space | Bullet or numbered list |
 | `[]` then space | To-do |
+| `?` then space | Follow-up: something to ask or look into |
+| `@name` | A person. Tab completes a name you have used before. |
 | `>` then space | Quote |
 | `---` then Enter | Divider |
 | `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` | Formatting |
@@ -186,6 +189,38 @@ Pasting a long text shapes the note to your screen: a comfortable column first, 
 - Right-click a note and choose **Best fit for reading** to do the same for any note, for example tall ones from v1.
 - Right-click and pick 1, 2 or 3 **Columns** to choose yourself.
 - A size you set by hand is kept.
+
+## Follow-ups, people and marks on images
+
+Things you want to ask or look into later are collected in one list, wherever you wrote them.
+
+**Mark something to follow up**
+
+| What | How |
+|---|---|
+| One line of a note | Start the line with `?` and a space. Or select lines and click **?** in the bar, or type `/` and pick Follow-up. |
+| A whole note or image | Right-click it and choose **Follow up** (this adds the tag `followup`). |
+| Part of an image | Double-click the image and drag a box, pen line or arrow over the part that is unclear, then type your question. |
+| Finish one | Click its **?**. It turns into a tick and fades, and stays where it is as a record. |
+
+**Say who to ask**
+
+- Type `@Sarah` anywhere in a line. Names you have used before are suggested; press `Tab` to accept. A name applies to the line it is on.
+- For an image or a whole note, add `@Sarah` in the tag bar. The older `1:1/sarah` tags count as the same person.
+- In the question of a mark on an image, write `@Raj`.
+
+**Find them again**
+
+- Open the Outline and choose **Follow-ups**. Group **By person**, **By meeting** (the frame each one is in) or **By date**. **All workspaces** looks in every workspace you have opened; **Done too** brings back finished ones.
+- Click a row to go to the exact line or mark; it is ringed for a moment. Marks show a thumbnail of the marked part.
+- Click any `@name` on the canvas, or the arrow beside a name in the list, to see only that person. Useful before a 1:1.
+- In search: `@sarah` finds everything that names her, `followup:open` finds everything still open, and they combine: `@sarah followup:open`.
+
+**Marks on images**
+
+- Tools: Box, Pen, Arrow and Pin. Each mark gets a number, shown on the picture and in the list beside it.
+- A mark is a follow-up unless you switch **Follow up** off; then it is only a label.
+- Marks are saved in `canvas.json` beside the picture. The image file itself is never changed, and marks stay in place when you resize the image.
 
 ## Tracking work
 
@@ -204,6 +239,8 @@ Pasting a long text shapes the note to your screen: a comfortable column first, 
 | `#tag` | Items with that tag |
 | `"exact phrase"`, `-word` | Phrase, exclusion |
 | `todo:open`, `todo:done` | Notes with open or finished to-dos |
+| `followup:open`, `followup:done` | Notes and images with follow-ups |
+| `@name` | Everything that names that person |
 | `action:open`, `action:done` | Action items |
 | `due:overdue`, `due:today`, `due:week` | By due date |
 | `type:note`, `type:image`, `type:file`, `type:frame` | By type |
