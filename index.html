@@ -447,7 +447,11 @@
   #topbar { transition: left .22s ease; } body.sb-open #topbar { left: 318px; }
   #save-status { font: 11px 'JetBrains Mono', monospace; color: var(--ink-faint); padding: 0 10px 0 0; white-space: nowrap; } #save-status.error { color: var(--accent); font-weight: 600; }
   #context-toolbar { left: 24px; right: 24px; transform: translateY(20px); display: flex; justify-content: center; pointer-events: none !important; } #context-toolbar.visible { transform: none; } #context-toolbar .panel { flex-wrap: wrap; justify-content: center; pointer-events: none; } #context-toolbar.visible .panel { pointer-events: auto; }
-  body.sb-open #context-toolbar { left: 318px; } @media (max-width: 1500px) { #context-toolbar { right: 372px; } }
+  /* Optional place under the search row, clear of the Dock or taskbar */
+  body.bar-top #context-toolbar { top: var(--bar-top, 78px); bottom: auto; transform: translateY(-12px); } body.bar-top #context-toolbar.visible { transform: none; }
+  /* The bar may appear under the pointer: let the second click of a double-click still reach the note */
+  #context-toolbar.visible .panel { animation: bar-arm .35s; } @keyframes bar-arm { from, 99% { pointer-events: none; } }
+  body.sb-open #context-toolbar { left: 318px; } @media (max-width: 1500px) { body:not(.bar-top) #context-toolbar { right: 372px; } }
   #edit-controls, #text-controls, #frame-controls, #tag-controls { display: none; align-items: center; gap: 2px; }
   .fmt-btn { font-size: 13px; } .fmt-btn.wide { width: auto; padding: 0 8px; }
   .tag-chip.due { background: #35607f; } .tag-chip.overdue { background: #c0392b; } .sb-due { font: 10px 'JetBrains Mono', monospace; color: var(--ink-faint); flex-shrink: 0; } .sb-due.overdue { color: #c0392b; font-weight: 600; }
@@ -605,6 +609,7 @@
         <button class="btn icon-btn" data-cmd="pin"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 1.5h8a.5.5 0 01.5.5v10.5a.5.5 0 01-.8.4L7 10l-3.7 2.9a.5.5 0 01-.8-.4V2a.5.5 0 01.5-.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
         <button class="btn icon-btn" data-cmd="duplicate"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="4" y="4" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M10 4V2.5A1.5 1.5 0 008.5 1H2.5A1.5 1.5 0 001 2.5v6A1.5 1.5 0 002.5 10H4" stroke="currentColor" stroke-width="1.3"/></svg></button>
         <button class="btn icon-btn danger" data-cmd="delete"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 4h8M5 4V3a1 1 0 011-1h2a1 1 0 011 1v1M4.5 4l.5 7a1 1 0 001 1h3a1 1 0 001-1l.5-7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="btn icon-btn" data-cmd="barPlace"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v11M4.5 4L7 1.5 9.5 4M4.5 10L7 12.5 9.5 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </span>
     </div>
   </div>
@@ -674,7 +679,7 @@ const el_ = (tag, cls, text) => { const e = document.createElement(tag); if (cls
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /* ── Preferences (per browser) ── */
-const settings = Object.assign({ wheel: 'pan', drag: 'select', keys: 'simple', custom: {} }, JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'));
+const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', custom: {} }, JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'));
 let keyFile = null;   // keys.json of the open workspace; it wins over the settings kept in this browser
 const MOUSE_OPTS = { wheel: ['pan', 'zoom'], drag: ['select', 'pan'] };
 const opt = (k) => keyFile && MOUSE_OPTS[k].includes(keyFile[k]) ? keyFile[k] : settings[k];
@@ -1311,7 +1316,11 @@ function panBy(dx, dy) { cancelAnimationFrame(viewAnim); state.pan.x += dx; stat
 function zoomAt(sx, sy, z) { cancelAnimationFrame(viewAnim); const w = screenToWorld(sx, sy); state.zoom = clamp(z, 0.1, 5); state.pan.x = sx - w.x * state.zoom; state.pan.y = sy - w.y * state.zoom; applyTransform(); scheduleSave(); }
 const zoomCenter = (z) => zoomAt(innerWidth / 2, innerHeight / 2, z);
 // Area of the window not covered by the sidebar or bars
-const clearArea = () => ({ l: $('sidebar').classList.contains('visible') ? 316 : 16, t: $('topbar').getBoundingClientRect().bottom + 16, r: innerWidth - 16, b: Math.min(innerHeight - 84, innerHeight - 34 - $('context-toolbar').offsetHeight) });
+const barTop = () => settings.bar === 'top';
+const clearArea = () => { const top = $('topbar').getBoundingClientRect().bottom, bar = $('context-toolbar').offsetHeight; return { l: $('sidebar').classList.contains('visible') ? 316 : 16, t: top + (barTop() ? bar + 22 : 16), r: innerWidth - 16, b: innerHeight - (barTop() ? 84 : Math.max(84, 34 + bar)) }; };
+function placeBar() { document.body.classList.toggle('bar-top', barTop()); document.body.style.setProperty('--bar-top', $('topbar').offsetTop + $('topbar').offsetHeight + 10 + 'px'); }
+new ResizeObserver(placeBar).observe($('topbar'));   // the search row wraps in narrow windows
+function setBar(v) { setSetting('bar', v); hideTagSuggest(); placeBar(); }
 function bounds(items) { return { l: Math.min(...items.map(i => i.x)), t: Math.min(...items.map(i => i.y)), r: Math.max(...items.map(i => i.x + i.width)), b: Math.max(...items.map(i => i.y + i.height)) }; }
 function zoomToSelection(items, max = 1.5) {
   if (!items.length) return; const b = bounds(items), a = clearArea();
@@ -1551,7 +1560,7 @@ function showTagSuggest() {
     e.preventDefault(); const full = all.some(x => x.toLowerCase() === last); // keep a complete tag, replace a half-typed one
     input.value = [...parts.map(p => p.trim()), ...(full && last ? [last] : []), t].filter(Boolean).join(', ') + ', '; commitTagInput(); showTagSuggest(); }; box.appendChild(b); });
   box.classList.add('visible'); const r = input.getBoundingClientRect();
-  box.style.left = r.left + 'px'; box.style.top = (r.top - box.offsetHeight - 12) + 'px';
+  box.style.left = r.left + 'px'; box.style.top = (barTop() ? r.bottom + 12 : r.top - box.offsetHeight - 12) + 'px';
 }
 function hideTagSuggest() { $('tag-suggest').classList.remove('visible'); }
 $('tag-input').addEventListener('focus', () => { tagEditIds = selectedItems().filter(i => !isItemInLockedFrame(i.id)).map(i => i.id); const t = $('tag-input'); if (t.value.trim()) t.value = t.value.replace(/[,\s]*$/, ', '); t.setSelectionRange(t.value.length, t.value.length); showTagSuggest(); });
@@ -1714,7 +1723,7 @@ const Ed = {
     let r = null;
     if (point && document.caretRangeFromPoint) { r = document.caretRangeFromPoint(point.x, point.y); if (r && !this.root.contains(r.startContainer)) r = null; }
     if (r) this.setSel(r); else this.caretTo(caret === 'start' ? this.root.firstChild : this.root.lastChild, caret === 'start');
-    this.fit(); this.refresh(); updateContextToolbar(); if (!point) this.reveal();
+    this.fit(); this.refresh(); updateContextToolbar(); this.reveal();   // moves the view only if the caret is off screen or under a bar
   },
   // Copy the live text into the canvas data (called while typing, so closing the tab can't lose a note in progress)
   sync() {
@@ -2148,6 +2157,7 @@ const CMDS = [
   { id: 'fit', g: 'View', label: 'Fit everything', keys: ['Shift+1'], run: zoomToFitAll },
   { id: 'fitSel', g: 'View', label: 'Zoom to selection', keys: ['Shift+2'], run: () => zoomToSelection(selectedItems()) },
   { id: 'minimap', g: 'View', label: 'Minimap', keys: ['M'], run: () => toggleMinimap() },
+  { id: 'barPlace', g: 'View', label: 'Move the tag and format bar to the top / bottom', run: () => setBar(barTop() ? 'bottom' : 'top') },
   { id: 'outline', g: 'View', label: 'Outline panel', keys: ['\\'], run: () => toggleSidebar() },
   { id: 'daily', g: 'View', label: 'Daily log', keys: ['D'], run: () => openDailyView() },
 
@@ -2662,7 +2672,7 @@ function openSheet() {
   const pick = (label, opts, val, change) => { const l = el_('label', '', label + ' '), s = el_('select', 'styled'); Object.entries(opts).forEach(([v, t]) => s.append(new Option(t, v, false, val === v))); s.onchange = async () => { recording = null; await change(s.value); openSheet(); }; l.appendChild(s); set.appendChild(l); };
   const mouse = (k) => (v) => { if (!keyFile) return setSetting(k, v); return changeKeys(n => { n[k] = v; }); };
   pick('Shortcuts', { simple: 'Simple: just the familiar ones', all: 'All' }, keySource().preset, v => changeKeys(n => { n.preset = v; }));
-  pick('Scroll wheel', { pan: 'Moves the canvas', zoom: 'Zooms (handy with a mouse)' }, opt('wheel'), mouse('wheel')); pick('Drag empty space', { select: 'Selects', pan: 'Moves the canvas' }, opt('drag'), mouse('drag'));
+  pick('Scroll wheel', { pan: 'Moves the canvas', zoom: 'Zooms (handy with a mouse)' }, opt('wheel'), mouse('wheel')); pick('Drag empty space', { select: 'Selects', pan: 'Moves the canvas' }, opt('drag'), mouse('drag')); pick('Tag and format bar', { bottom: 'Bottom', top: 'Top' }, settings.bar, setBar);
   const btn = (t, f) => { const b = el_('button', 'btn sheet-btn', t); b.onclick = f; set.appendChild(b); }; btn(customizing ? 'Done' : 'Choose your own keys…', () => { customizing = !customizing; recording = null; openSheet(); box.scrollTop = 0; });
   box.appendChild(set);
   const cols = el_('div', 'sheet-cols'), row = (a, keys, kb) => { const r = el_('div', 'sheet-row'), k = el_('span'); (Array.isArray(keys) ? keys : [keys]).forEach((x, i) => { if (i) k.append(' / '); k.append(kb ? el_('kbd', '', x) : x); }); r.append(el_('span', '', a), k); return r; };
