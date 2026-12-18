@@ -6,11 +6,7 @@ A private canvas for notes, images, to-dos and files. Open <https://pantalok.git
 
 **[Watch the 85-second tour](https://pantalok.github.io/akash/welcome.html)**, or open the app and click **See an example**: it builds a made-up week of notes in your browser, with nothing to set up and nothing uploaded.
 
-| | |
-|---|---|
-| ![Write a note](media/loop-1-note.gif)<br>**Write a note.** Press `N`. Start a line with `?` for a question, add `@name` for who to ask. | ![Mark a picture](media/loop-2-mark.gif)<br>**Paste a picture, mark what is unclear.** Double-click it and box the part you did not get. |
-| ![Link workspaces](media/loop-3-link.gif)<br>**One workspace per topic.** A link on one canvas jumps to a note on another. | ![Park it](media/loop-4-park.gif)<br>**Park it for later**, with a link back to where it came from. |
-| ![Follow-ups](media/loop-5-follow-ups.gif)<br>**Everything you asked, by person**, from every workspace. | ![Search](media/loop-6-search.gif)<br>**Find anything.** `Ctrl + Shift + F` searches every workspace by word, `#tag` or `@name`. |
+[![The Ak@sh tour](media/poster.jpg)](https://pantalok.github.io/akash/welcome.html)
 
 The previous version is the git tag `v1`.
 
@@ -278,7 +274,7 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | File | What is in it |
 |---|---|
 | `index.html` | The page layout |
-| `welcome.html`, `media/` | The introduction page with the tour video and short loops |
+| `welcome.html`, `media/` | The introduction page with the tour video |
 | `css/app.css` | All styling |
 | `js/core.js` | Settings, dialogs, saving, workspaces, history |
 | `js/data.js` | Search index, links, HTML and Markdown, to-dos, tags, people, follow-ups |

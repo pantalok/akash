@@ -26,13 +26,6 @@
   .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(27,26,23,0.1); }
   .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .hint { text-align: center; color: var(--ink-faint); font-size: 13px; }
-  h2 { font: italic 400 34px/1.1 'Fraunces', serif; letter-spacing: -0.01em; text-align: center; margin: 72px 0 6px; }
-  .lead { text-align: center; color: var(--ink-soft); margin-bottom: 30px; }
-  .loops { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px; }
-  figure { background: var(--surface); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(27,26,23,0.08), 0 0 0 1px rgba(27,26,23,0.05); }
-  figcaption { padding: 14px 18px 16px; font-size: 15px; color: var(--ink-soft); }
-  figcaption b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
-  kbd { font: 500 12.5px 'JetBrains Mono', monospace; background: var(--bg-deep); border-radius: 5px; padding: 1px 6px; box-shadow: 0 1px 0 var(--ink-faint); color: var(--ink); }
   footer { text-align: center; color: var(--ink-faint); font-size: 13px; margin-top: 64px; } footer a { color: var(--ink-soft); }
   @media (max-width: 600px) { h1 { font-size: 48px; } .tag { font-size: 24px; } main { padding-top: 36px; } }
 </style>
@@ -58,27 +51,6 @@
   </div>
   <p class="hint">Works in Chrome or Edge on a computer. The example is kept in this browser; nothing is uploaded.</p>
 
-  <h2>The short version</h2>
-  <p class="lead">Six short clips. Everything else is in the right-click menu.</p>
-  <div class="loops">
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-1-note.mp4" type="video/mp4"></video>
-      <figcaption><b>Write a note</b>Press <kbd>N</kbd>. Start a line with <kbd>?</kbd> for a question and add <kbd>@name</kbd> for who to ask.</figcaption></figure>
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-2-mark.mp4" type="video/mp4"></video>
-      <figcaption><b>Paste a picture, mark what is unclear</b>Paste a screenshot or a whiteboard photo, double-click it and box the part you did not get.</figcaption></figure>
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-3-link.mp4" type="video/mp4"></video>
-      <figcaption><b>One workspace per topic</b>Each workspace is a folder. A link on one canvas jumps to a note on another.</figcaption></figure>
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-4-park.mp4" type="video/mp4"></video>
-      <figcaption><b>Park it for later</b>Keep a workspace for next month, with a link back to where each thing came from.</figcaption></figure>
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-5-follow-ups.mp4" type="video/mp4"></video>
-      <figcaption><b>Everything you asked, by person</b>The Follow-ups list gathers every question from every workspace. Click one to land on it.</figcaption></figure>
-    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-6-search.mp4" type="video/mp4"></video>
-      <figcaption><b>Find anything</b><kbd>Ctrl</kbd> <kbd>F</kbd> searches this canvas. Add <kbd>Shift</kbd> to search every workspace by word, <kbd>#tag</kbd> or <kbd>@name</kbd>.</figcaption></figure>
-  </div>
-
-  <div class="actions" style="margin-top:56px">
-    <a class="btn primary" href="./?example">See an example</a>
-    <a class="btn" href="./">Start your own</a>
-  </div>
   <footer>Free and open: <a href="https://github.com/pantalok/akash">github.com/pantalok/akash</a></footer>
 </main>
 </body>
