@@ -2,6 +2,16 @@
 
 A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page's security policy blocks it from sending data anywhere; the only outside request is for Google Fonts.
 
+## See it first
+
+**[Watch the 85-second tour](https://pantalok.github.io/akash/welcome.html)**, or open the app and click **See an example**: it builds a made-up week of notes in your browser, with nothing to set up and nothing uploaded.
+
+| | |
+|---|---|
+| ![Write a note](media/loop-1-note.gif)<br>**Write a note.** Press `N`. Start a line with `?` for a question, add `@name` for who to ask. | ![Mark a picture](media/loop-2-mark.gif)<br>**Paste a picture, mark what is unclear.** Double-click it and box the part you did not get. |
+| ![Link workspaces](media/loop-3-link.gif)<br>**One workspace per topic.** A link on one canvas jumps to a note on another. | ![Park it](media/loop-4-park.gif)<br>**Park it for later**, with a link back to where it came from. |
+| ![Follow-ups](media/loop-5-follow-ups.gif)<br>**Everything you asked, by person**, from every workspace. | ![Search](media/loop-6-search.gif)<br>**Find anything.** `Ctrl + Shift + F` searches every workspace by word, `#tag` or `@name`. |
+
 The previous version is the git tag `v1`.
 
 v2 reads your existing workspaces as they are. It also adds a `backups/` folder to each workspace (one copy per day, newest 14 kept).
@@ -268,12 +278,14 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | File | What is in it |
 |---|---|
 | `index.html` | The page layout |
+| `welcome.html`, `media/` | The introduction page with the tour video and short loops |
 | `css/app.css` | All styling |
 | `js/core.js` | Settings, dialogs, saving, workspaces, history |
 | `js/data.js` | Search index, links, HTML and Markdown, to-dos, tags, people, follow-ups |
 | `js/canvas.js` | Pan, zoom, drawing items, toolbar, locks, undo |
 | `js/editor.js` | The note editor |
 | `js/input.js` | Commands, keys, mouse, clipboard, files, image marks, menus |
+| `js/sample.js` | The example workspaces behind "See an example" |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
-The six scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
+The seven scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.

@@ -970,13 +970,12 @@ $('search-input').addEventListener('keydown', (e) => {
 
 /* ── Tour ── */
 const tourSteps = [
-  { target: null, title: 'Welcome to Ak@sh', desc: 'A canvas for notes, pictures and to-dos. Everything stays in a folder on your computer.' },
-  { target: '#viewport', center: true, title: 'Move around', desc: 'Scroll with two fingers or the wheel to pan. Pinch, or hold ' + prettyKey('Mod') + ' and scroll, to zoom. Hold Space and drag to pan with the mouse. All of this also works while you are writing.' },
-  { target: '#add-menu-btn', title: 'Add things', desc: 'Double-click anywhere to write. Paste or drop images and files. Right-click a selection to put it in a named frame.', position: 'bottom' },
-  { target: '#viewport', center: true, title: 'Write', desc: 'Type / for headings, lists, to-dos and code. Tab indents a bullet. Type #word to tag the note. Press Esc when done.' },
-  { target: '#search', title: 'Find', desc: prettyKey('Mod+F') + ' searches this canvas and ' + prettyKey('Mod+Shift+F') + ' searches every workspace. Try todo:open or due:week.', position: 'bottom' },
-  { target: '#sidebar-btn', title: 'Keep track', desc: 'The outline lists actions, open to-dos, your daily log, frames and tags. This button opens it.', position: 'bottom' },
-  { target: '#zoom-indicator', title: 'Nothing to memorise', desc: prettyKey('Mod+K') + ' finds any action by name, and right-click shows what fits. Press ? to see the shortcuts or choose your own.', position: 'top' }
+  { target: null, title: 'Welcome to Ak@sh', desc: 'A canvas for notes, pictures and to-dos. Everything stays in a folder on your computer. Five things get you going.' },
+  { target: '#viewport', center: true, title: '1. Write a note', desc: 'Press N, or double-click anywhere, and type. Press Esc when done.' },
+  { target: '#viewport', center: true, title: '2. Paste a picture', desc: 'Paste or drop a screenshot or a photo. Double-click it to mark the part that is unclear.' },
+  { target: '#viewport', center: true, title: '3. Ask a question', desc: 'Start a line with ? and a space for something to ask or look into.' },
+  { target: '#sidebar-btn', title: '4. Say who to ask', desc: 'Write @name in a note or on a mark. The outline lists every open question by person, from every workspace.', position: 'bottom' },
+  { target: '#search', title: '5. Find it again', desc: prettyKey('Mod+F') + ' searches this canvas and ' + prettyKey('Mod+Shift+F') + ' searches every workspace. Everything else is in the right-click menu.', position: 'bottom' }
 ];
 let tourCurrentStep = 0;
 const tourOverlay = document.getElementById('tour-overlay');
@@ -1102,4 +1101,4 @@ window.addEventListener('resize', () => {
   }
 });
 
-init();
+init().then(exampleFromLink);
