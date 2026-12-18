@@ -1,5 +1,5 @@
 /* Ak@sh · js/core.js
-   No build step: index.html loads css/app.css and the six files in js/ in the order below (search for "── Name" to jump).
+   No build step: index.html loads css/app.css and the seven files in js/ in the order below (search for "── Name" to jump).
 
 
    Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
@@ -7,6 +7,7 @@
    Canvas        View: pan, zoom, drawing items · Bottom toolbar · Locks · Undo / redo
    Writing       Note editor · "/" block menu and "#" tag suggestions at the caret
    Input         Commands · Which keys are on · Tools and pointer · Item operations · Cut / copy / paste · Images and files · Marks on an image · Menus · Command palette · Shortcut sheet & settings
+   Sample        Example workspaces (the "See an example" button)
    Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
 
    Three rules the code relies on:
@@ -228,7 +229,7 @@ function showProjectHub() {
   if (!recentProjects.length) { list.innerHTML = '<p style="color:var(--ink-faint); text-align:center;">No recent workspaces. Select a folder to begin.</p>'; return; }
   [...recentProjects].sort((a, b) => b.lastOpened - a.lastOpened).forEach(proj => {
     const card = el_('div', 'project-card');
-    card.innerHTML = `<div class="project-card-info"><h3>📁 ${escapeHtml(proj.name)}</h3><p>Last opened ${new Date(proj.lastOpened).toLocaleDateString()}</p></div><div class="project-card-actions"><button class="btn" title="Removes it from this list only. Your folder is not touched.">Remove</button></div>`;
+    card.innerHTML = `<div class="project-card-info"><h3>📁 ${escapeHtml(proj.name)}</h3><p>${proj.sample ? 'Example · kept in this browser' : 'Last opened ' + new Date(proj.lastOpened).toLocaleDateString()}</p></div><div class="project-card-actions"><button class="btn" title="Removes it from this list only. Your folder is not touched.">Remove</button></div>`;
     card.onclick = () => openProject(proj);
     card.querySelector('button').onclick = async (e) => { e.stopPropagation(); recentProjects = recentProjects.filter(p => p.id !== proj.id); await persistProjects(); showProjectHub(); };
     list.appendChild(card);

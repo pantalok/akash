@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none';">
+<title>Ak@sh — a week of work, one place</title>
+<meta name="description" content="A private canvas for meeting notes, pictures, questions and to-dos. Runs in your browser; your notes stay in a folder on your disk.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  :root { --bg: #F7F4EE; --bg-deep: #EFEAE0; --surface: #FFFFFF; --ink: #1B1A17; --ink-soft: #57544D; --ink-faint: #9C988E; --line: rgba(27,26,23,0.16); --accent: #B0341A; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.5 'Inter Tight', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1080px; margin: 0 auto; padding: 56px 24px 72px; }
+  header { text-align: center; margin-bottom: 36px; }
+  h1 { font: italic 400 64px/1 'Fraunces', serif; letter-spacing: -0.02em; }
+  .tag { font: italic 400 30px/1.25 'Fraunces', serif; letter-spacing: -0.01em; margin-top: 18px; }
+  .sub { color: var(--ink-soft); margin-top: 10px; font-size: 17px; }
+  video { display: block; width: 100%; height: auto; background: var(--bg-deep); }
+  .tour { border-radius: 14px; overflow: hidden; box-shadow: 0 16px 40px rgba(27,26,23,0.14), 0 0 0 1px rgba(27,26,23,0.06); }
+  .note { text-align: center; color: var(--ink-faint); font-size: 13px; margin-top: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 34px 0 10px; }
+  .btn { display: inline-block; padding: 13px 24px; border-radius: 10px; font-weight: 500; font-size: 16px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--surface); transition: transform .12s, box-shadow .12s; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(27,26,23,0.1); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .hint { text-align: center; color: var(--ink-faint); font-size: 13px; }
+  h2 { font: italic 400 34px/1.1 'Fraunces', serif; letter-spacing: -0.01em; text-align: center; margin: 72px 0 6px; }
+  .lead { text-align: center; color: var(--ink-soft); margin-bottom: 30px; }
+  .loops { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px; }
+  figure { background: var(--surface); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(27,26,23,0.08), 0 0 0 1px rgba(27,26,23,0.05); }
+  figcaption { padding: 14px 18px 16px; font-size: 15px; color: var(--ink-soft); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+  kbd { font: 500 12.5px 'JetBrains Mono', monospace; background: var(--bg-deep); border-radius: 5px; padding: 1px 6px; box-shadow: 0 1px 0 var(--ink-faint); color: var(--ink); }
+  footer { text-align: center; color: var(--ink-faint); font-size: 13px; margin-top: 64px; } footer a { color: var(--ink-soft); }
+  @media (max-width: 600px) { h1 { font-size: 48px; } .tag { font-size: 24px; } main { padding-top: 36px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ak@sh</h1>
+    <p class="tag">A week of work. One place.</p>
+    <p class="sub">Meeting notes, pictures, questions and to-dos on one canvas. It runs in your browser and your notes stay in a folder on your disk.</p>
+  </header>
+
+  <div class="tour">
+    <video controls playsinline preload="metadata" poster="media/poster.jpg" width="1920" height="1200">
+      <source src="media/akash-tour.mp4" type="video/mp4">
+    </video>
+  </div>
+  <p class="note">85 seconds, no sound. The project and the people in it are made up.</p>
+
+  <div class="actions">
+    <a class="btn primary" href="./?example">See an example</a>
+    <a class="btn" href="./">Start your own</a>
+  </div>
+  <p class="hint">Works in Chrome or Edge on a computer. The example is kept in this browser; nothing is uploaded.</p>
+
+  <h2>The short version</h2>
+  <p class="lead">Six short clips. Everything else is in the right-click menu.</p>
+  <div class="loops">
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-1-note.mp4" type="video/mp4"></video>
+      <figcaption><b>Write a note</b>Press <kbd>N</kbd>. Start a line with <kbd>?</kbd> for a question and add <kbd>@name</kbd> for who to ask.</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-2-mark.mp4" type="video/mp4"></video>
+      <figcaption><b>Paste a picture, mark what is unclear</b>Paste a screenshot or a whiteboard photo, double-click it and box the part you did not get.</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-3-link.mp4" type="video/mp4"></video>
+      <figcaption><b>One workspace per topic</b>Each workspace is a folder. A link on one canvas jumps to a note on another.</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-4-park.mp4" type="video/mp4"></video>
+      <figcaption><b>Park it for later</b>Keep a workspace for next month, with a link back to where each thing came from.</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-5-follow-ups.mp4" type="video/mp4"></video>
+      <figcaption><b>Everything you asked, by person</b>The Follow-ups list gathers every question from every workspace. Click one to land on it.</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" width="1280" height="720"><source src="media/loop-6-search.mp4" type="video/mp4"></video>
+      <figcaption><b>Find anything</b><kbd>Ctrl</kbd> <kbd>F</kbd> searches this canvas. Add <kbd>Shift</kbd> to search every workspace by word, <kbd>#tag</kbd> or <kbd>@name</kbd>.</figcaption></figure>
+  </div>
+
+  <div class="actions" style="margin-top:56px">
+    <a class="btn primary" href="./?example">See an example</a>
+    <a class="btn" href="./">Start your own</a>
+  </div>
+  <footer>Free and open: <a href="https://github.com/pantalok/akash">github.com/pantalok/akash</a></footer>
+</main>
+</body>
+</html>
