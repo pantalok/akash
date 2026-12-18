@@ -218,7 +218,7 @@ Things you want to ask or look into later are collected in one list, wherever yo
 
 **Marks on images**
 
-- Tools: Box, Pen, Arrow and Pin. Each mark gets a number, shown on the picture and in the list beside it.
+- Tools: Box, Highlight, Pen, Arrow and Pin. Highlight lays a see-through yellow band over text or an area in the picture; it starts as a plain note, and **Follow up** turns it into a question. Each mark gets a number, shown on the picture and in the list beside it.
 - A mark is a follow-up unless you switch **Follow up** off; then it is only a label.
 - Marks are saved in `canvas.json` beside the picture. The image file itself is never changed, and marks stay in place when you resize the image.
 

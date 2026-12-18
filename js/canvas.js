@@ -216,14 +216,15 @@ function updateItemElement(el, item) {
   el.classList.toggle('action-done', (act || fu) && isActionDone(item));
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
-const markAnchor = (m) => m.k === 'box' && m.p.length > 3 ? [Math.min(m.p[0], m.p[2]), Math.min(m.p[1], m.p[3])] : [m.p[0], m.p[1]];
+const markAnchor = (m) => (m.k === 'box' || m.k === 'hi') && m.p.length > 3 ? [Math.min(m.p[0], m.p[2]), Math.min(m.p[1], m.p[3])] : [m.p[0], m.p[1]];
 // Points are fractions of the picture (0..1), so marks follow it when it is resized. all = number every mark (the editor); the canvas numbers only those that say something.
 function drawMarks(box, item, { all = false, ratio = item.height / item.width, hot = null } = {}) {
   box.innerHTML = ''; const marks = item.marks || []; if (!marks.length) return; const W = 1000, H = W * ratio, svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
-  const add = (tag, attrs, m) => { const e = document.createElementNS(SVGNS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (m.done) e.classList.add('done'); if (m.id === hot) e.classList.add('hot'); svg.appendChild(e); };
+  const add = (tag, attrs, m) => { const e = document.createElementNS(SVGNS, tag); Object.entries(attrs).forEach(([k, v]) => { if (k !== 'class') e.setAttribute(k, v); }); if (attrs.class) e.classList.add(attrs.class); if (m.done) e.classList.add('done'); if (m.id === hot) e.classList.add('hot'); svg.appendChild(e); };
   marks.forEach((m, i) => { const p = m.p.map((v, j) => v * (j % 2 ? H : W));
     if (m.k === 'pen') add('polyline', { points: p.join(' ') }, m);
     else if (m.k === 'box' && p.length > 3) add('rect', { x: Math.min(p[0], p[2]), y: Math.min(p[1], p[3]), width: Math.abs(p[2] - p[0]), height: Math.abs(p[3] - p[1]), rx: 6 }, m);
+    else if (m.k === 'hi' && p.length > 3) add('rect', { class: 'hi', x: Math.min(p[0], p[2]), y: Math.min(p[1], p[3]), width: Math.abs(p[2] - p[0]), height: Math.abs(p[3] - p[1]), rx: 3 }, m);
     else if (m.k === 'arrow' && p.length > 3) { const a = Math.atan2(p[3] - p[1], p[2] - p[0]), L = 26, k = 0.45; add('line', { x1: p[0], y1: p[1], x2: p[2], y2: p[3] }, m); add('polyline', { points: [p[2] - L * Math.cos(a - k), p[3] - L * Math.sin(a - k), p[2], p[3], p[2] - L * Math.cos(a + k), p[3] - L * Math.sin(a + k)].join(' ') }, m); }
     if (all || m.ask || m.text) { const [x, y] = markAnchor(m), n = el_('span', 'mark-n' + (m.done ? ' done' : m.ask ? '' : ' plain'), i + 1); n.style.left = x * 100 + '%'; n.style.top = y * 100 + '%'; n.dataset.mark = m.id; box.appendChild(n); } });
   box.prepend(svg);

@@ -89,6 +89,7 @@
   /* Marks drawn on an image. Kept beside the picture, never baked into it */
   .marks { position: absolute; inset: 0; pointer-events: none; } .marks svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .marks svg * { fill: none; stroke: #E0452B; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; } .marks svg .done { stroke: #8A867C; } .marks svg .hot { stroke-width: 6; }
+  .marks svg .hi { fill: #FFD60A; fill-opacity: 0.42; stroke: none; mix-blend-mode: multiply; } .marks svg .hi.done { fill: #B9B5AA; } .marks svg .hi.hot { fill-opacity: 0.6; stroke: #C99700; stroke-width: 2; }
   .mark-n { position: absolute; transform: translate(-50%, -50%); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #E0452B; color: #fff; font: 600 11px/20px 'Inter Tight', sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff; } .mark-n.done { background: #8A867C; } .mark-n.plain { background: #57544D; }
   .item.text .text-content table { border-collapse: collapse; margin: 0 0 6px; } .item.text .text-content td, .item.text .text-content th { border: 1px solid var(--line-strong); padding: 3px 8px; text-align: left; vertical-align: top; }
   .item.text.editing { z-index: 20 !important; outline: none; box-shadow: 0 0 0 2px rgba(70, 130, 200, 0.3), 0 2px 12px rgba(70, 130, 200, 0.15); }

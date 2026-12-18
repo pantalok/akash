@@ -490,7 +490,7 @@ function openMarks(item, hot = null) {
   Ed.finish(); closeOverlays(); lbId = item.id; lbHot = hot; lbDraft = null; const lb = $('lightbox'), img = lb.querySelector('img');
   img.onload = renderMarkStage; img.src = storage.getImageUrl(item.file) || ''; lb.classList.add('visible');
   const bar = $('lb-tools'); bar.innerHTML = '';
-  [['box', 'Box'], ['pen', 'Pen'], ['arrow', 'Arrow'], ['pin', 'Pin']].forEach(([k, label]) => { const b = el_('button', 'lb-tool' + (lbTool === k ? ' active' : ''), label); b.title = { box: 'Drag a box around a part', pen: 'Draw freehand', arrow: 'Drag an arrow that points at something', pin: 'Click to drop a numbered pin' }[k]; b.onclick = () => { lbTool = k; bar.querySelectorAll('.lb-tool').forEach(x => x.classList.toggle('active', x === b)); }; bar.appendChild(b); });
+  [['box', 'Box'], ['hi', 'Highlight'], ['pen', 'Pen'], ['arrow', 'Arrow'], ['pin', 'Pin']].forEach(([k, label]) => { const b = el_('button', 'lb-tool' + (lbTool === k ? ' active' : ''), label); b.title = { box: 'Drag a box around a part', hi: 'Drag over text or an area to highlight it, then write a note about it', pen: 'Draw freehand', arrow: 'Drag an arrow that points at something', pin: 'Click to drop a numbered pin' }[k]; b.onclick = () => { lbTool = k; bar.querySelectorAll('.lb-tool').forEach(x => x.classList.toggle('active', x === b)); }; bar.appendChild(b); });
   bar.appendChild(el_('span', 'divider')); const done = el_('button', 'lb-tool', 'Done'); done.onclick = closeOverlays; bar.appendChild(done);
   renderMarkStage(); renderMarkList();
 }
@@ -504,7 +504,7 @@ function renderMarkList(focusId) {
   const marks = item.marks || [], change = (fn) => { pushUndo(); fn(); item.modifiedAt = Date.now(); scheduleSave(); renderMarkStage(); renderMarkList(); };
   side.appendChild(el_('p', 'lb-hint', marks.length ? 'Write what you want to ask or check. Add an @name to say who to ask.' : 'Drag on the picture to mark a part you want to look into or ask about. Each mark can carry a question and an @name, and is listed under Follow-ups.'));
   marks.forEach((m, i) => {
-    const row = el_('div', 'lb-row' + (m.id === lbHot ? ' hot' : '')), line = el_('div', 'lb-line'), opts = el_('div', 'lb-opts'), t = el_('input'); row.dataset.mark = m.id; t.type = 'text'; t.value = m.text || ''; t.placeholder = 'What to ask or check? @name'; t.setAttribute('aria-label', 'Note for mark ' + (i + 1));
+    const row = el_('div', 'lb-row' + (m.id === lbHot ? ' hot' : '')), line = el_('div', 'lb-line'), opts = el_('div', 'lb-opts'), t = el_('input'); row.dataset.mark = m.id; t.type = 'text'; t.value = m.text || ''; t.placeholder = m.k === 'hi' && !m.ask ? 'Note about this part' : 'What to ask or check? @name'; t.setAttribute('aria-label', 'Note for mark ' + (i + 1));
     let snap = null; t.onfocus = () => { snap = snapshot(); lbHot = m.id; renderMarkStage(); }; t.oninput = () => { if (snap) { pushUndo(snap); snap = null; } m.text = t.value; item.modifiedAt = Date.now(); scheduleSave(); }; t.onkeydown = (e) => { if (e.key === 'Enter') t.blur(); };
     const del = el_('button', 'lb-x', '×'); del.title = 'Remove this mark'; del.onclick = () => change(() => { item.marks = item.marks.filter(x => x !== m); if (!item.marks.length) delete item.marks; });
     const ask = el_('button', 'lb-btn' + (m.ask ? ' on' : ''), 'Follow up'); ask.title = 'List this mark under Follow-ups'; ask.onclick = () => change(() => { m.ask = !m.ask; if (!m.ask) delete m.done; });
@@ -517,7 +517,7 @@ function renderMarkList(focusId) {
 $('lb-stage').addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !lbId || dragging) return; e.preventDefault(); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   const r = $('lightbox').querySelector('img').getBoundingClientRect(), at = (ev) => [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height].map(v => Math.round(clamp(v, 0, 1) * 1e4) / 1e4);
-  const a = at(e), m = { id: uid(), k: lbTool, p: [...a], text: '', ask: true };
+  const a = at(e), m = { id: uid(), k: lbTool, p: [...a], text: '', ask: lbTool !== 'hi' };
   const keep = () => { lbDraft = null; const item = byId(lbId); if (!item) return; pushUndo(); (item.marks = item.marks || []).push(m); item.modifiedAt = Date.now(); lbHot = m.id; scheduleSave(); renderMarkStage(); renderMarkList(m.id); };
   if (m.k === 'pin') { keep(); return; }
   lbDraft = m; lbHot = m.id;
