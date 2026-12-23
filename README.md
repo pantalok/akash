@@ -1,32 +1,51 @@
 # Ak@sh
 
-A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page contacts no site except Google Fonts. Only when you choose **Share** does anything leave your computer: one whiteboard, sent directly to the one person you invite.
+A private canvas for notes, images, to-dos and files, with whiteboards you can draw on and share live with one other person. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page contacts no site except Google Fonts. Only when you choose **Share** does anything leave your computer: one whiteboard, sent directly to the one person you invite.
 
 ## See it first
 
-**[Watch the 85-second tour](https://pantalok.github.io/akash/welcome.html)**, or open the app and click **See an example**: it builds a made-up week of notes in your browser, with nothing to set up and nothing uploaded.
+Two short videos on the [welcome page](https://pantalok.github.io/akash/welcome.html), both silent, both with made-up people and projects:
 
-[![The Ak@sh tour](media/poster.jpg)](https://pantalok.github.io/akash/welcome.html)
-
-The previous version is the git tag `v1`.
-
-v2 reads your existing workspaces as they are. It also adds a `backups/` folder to each workspace (one copy per day, newest 14 kept).
-
-**Going back to v1:** v1 still opens files saved by v2, but shows to-dos without their checkboxes and ignores frame names. Avoid having the same workspace open in both at once: v2 notices outside changes and asks, v1 silently overwrites.
-
-## What is different from v1
-
-| v1 | v2 |
+| A week of notes (85 seconds) | Two people, one whiteboard (100 seconds) |
 |---|---|
-| Wheel zooms, dragging empty space pans | Wheel pans, pinch or Cmd/Ctrl + wheel zooms, dragging selects. Press `?` to switch either one back. |
-| Hold Space to select an area | Hold Space and drag to pan |
-| Clicking an item moves the view to it | Clicking only selects |
-| Right-click creates a note | Right-click opens a menu |
-| Cmd/Ctrl + K switches workspace | Opens a palette with workspaces, notes and commands |
-| Esc twice to stop editing | Esc once |
-| Moving a frame leaves its contents behind | Contents move with it (Cmd/Ctrl + drag moves the frame alone) |
-| Resizing a frame stretches its contents | Contents stay as they are (Alt/Option + drag stretches them) |
-| Clear-canvas button in the top bar | In the Tidy menu, with a confirmation |
+| [![The Ak@sh tour](media/poster.jpg)](https://pantalok.github.io/akash/welcome.html) | [![A shared session: Maya and Sam on one whiteboard](media/poster-together.jpg)](https://pantalok.github.io/akash/welcome.html) |
+| Meeting notes, pictures, follow-ups and search on one canvas. | Maya invites Sam with a link. They draw, chat, talk and Maya shows a screen. Then the whiteboard is erased. |
+
+Or open the app and click **See an example**: it builds a made-up week of notes in your browser, with nothing to set up and nothing uploaded.
+
+## What it does
+
+**On your own**
+
+- **Notes on a canvas.** Double-click to write. Headings, lists, to-dos, quotes and code; paste or drop pictures and files. Frames group things and act as a table of contents. See [Keyboard and mouse](#keyboard-and-mouse).
+- **Follow-ups and people.** Start a line with `?` to mark a question, name who to ask with `@name`, and get them all back in one list. Draw boxes, highlights and arrows on a picture to ask about one part of it. See [Follow-ups, people and marks on images](#follow-ups-people-and-marks-on-images).
+- **Tracking work.** To-dos, action items with priorities and due dates, and a daily log. See [Tracking work](#tracking-work).
+- **Search.** Across one canvas or every workspace, with filters such as `@sarah followup:open`. See [Search](#search).
+- **Your own keys.** A small set of familiar shortcuts to begin with, a command palette for everything else, and every key can be changed. See [Your own keys](#your-own-keys).
+
+**New: whiteboards**
+
+- **Tabs.** A workspace can hold several whiteboards next to its notes, each with its own view and undo history.
+- **Drawing tools.** Rectangles, ellipses, diamonds, cylinders, lines, a pen and an eraser. Arrows join to what they touch and follow it when it moves. See [Tabs and whiteboards](#tabs-and-whiteboards).
+
+**New: working together (beta)**
+
+- **Share a whiteboard** with one other person, live. You send an invite link (or show a QR code), they send back a reply code. They need no install, no account and no folder, and can join from a phone.
+- **See each other.** Each person's pointer is shown on the other's screen with their name.
+- **Chat, voice and screen.** Messages beside the whiteboard, microphones, and either person can show a window or screen.
+- **No server, nothing kept.** The two browsers talk directly and encrypted. The shared whiteboard is erased on both sides when the session ends, unless the person who started it keeps a copy. See [Sharing a whiteboard](#sharing-a-whiteboard-beta) and [Privacy and safety](#privacy-and-safety).
+
+## Versions
+
+Each step is a git tag, so you can get the app as it was before a feature arrived.
+
+| Tag | The app as it was |
+|---|---|
+| `v1` | The first version: one file, one canvas |
+| `v2` … `v2.3` | v2 as it grew: a new canvas and editor, your own keys, follow-ups, people, marks on images |
+| `v2.4` | With whiteboard tabs and drawing tools, before sharing |
+| `v2.5` | With sharing, names on pointers, QR invites and the phone layout, before chat, voice and screen |
+| `main` | Everything above, plus chat, voice and screen in a shared session |
 
 ## Keyboard and mouse
 
@@ -217,7 +236,7 @@ All tabs are saved in the same `canvas.json`. Older copies of the app (v1, or v2
 
 Sharing is new and marked **beta** in the app: it has been tried between two computers that could reach each other directly, not yet across many kinds of network. The tag `v2.4` is the app as it was before sharing was added.
 
-For talking something through with one other person. Both of you see and edit the same whiteboard, live, and it is gone when the session ends.
+For talking something through with one other person. Both of you see and edit the same whiteboard, live, and it is gone when the session ends. The [welcome page](https://pantalok.github.io/akash/welcome.html) has a 100-second video of a whole session, from the invite to the end.
 
 1. Open a workspace and click **Share**. The first time, you are asked for your name. A new tab, **Shared whiteboard**, opens, with an invite link and a QR code of it.
 2. **Copy link** and send it to the other person, by text or chat. If they are next to you, they can point a phone camera at the QR code instead. They open it in their browser; there is nothing to install and they need no folder.
@@ -230,6 +249,8 @@ For talking something through with one other person. Both of you see and edit th
 On a phone, the page is paused while its owner is in another app, for instance to send you the reply code. So the connection is made when they are back on the whiteboard page: paste the code and wait, it connects by itself. The same goes for a pause in the middle of a session: your side says it is waiting, and carries on when they return. After five minutes of silence the session treats them as gone.
 
 Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
+
+**Add a demo whiteboard**, in the share panel while the whiteboard is still empty, puts a few made-up things on it to try together: a welcome note, a list of things to try, a small plan to fill in, a diagram and a game of tic-tac-toe. Undo takes it away again.
 
 ### Chat, voice and screen
 
@@ -333,10 +354,29 @@ After a browser restart Chrome may forget access to other folders. Search then s
 
 - Notes, images and files stay in the folder you picked. The page's security policy blocks it from loading from or posting to any site; the one exception is Google Fonts, which supplies the typefaces.
 - **Share** is the only thing that sends content out, and only while a session you started is on. The shared whiteboard goes straight to the other person's browser, encrypted; it does not pass through a server. To let the two browsers find each other, each asks a public address-lookup (STUN) server run by Google for its own internet address: that server sees the two IP addresses and nothing of the whiteboard. Your other tabs, notes and files are never sent.
-- What arrives from the other person in a shared session is checked and cleaned in the same way as a pasted note.
+- What arrives from the other person in a shared session is rebuilt and cleaned before it is used; see **What the other person can and cannot do** under [Sharing a whiteboard](#sharing-a-whiteboard-beta).
+- Sharing is switched off when the page is shown inside another site's frame.
 - Text you paste, or a `canvas.json` you got from somewhere else, is cleaned before it is shown: scripts, forms, embedded pages, remote images and layout tricks are removed.
 - Attached files: PDFs, plain text and common images open in a new tab. Anything else, such as a saved web page or an SVG, is downloaded instead of opened, because opened from here it would run as part of this app and could read your folders.
 - Undo history keeps up to 100 steps, fewer on very large canvases so it stays within about 100 MB of memory.
+
+## Coming from v1
+
+The previous version is the git tag `v1`. v2 reads your existing workspaces as they are. It also adds a `backups/` folder to each workspace (one copy per day, newest 14 kept).
+
+**Going back to v1:** v1 still opens files saved by v2, but shows to-dos without their checkboxes, ignores frame names and shows only the Notes tab. Avoid having the same workspace open in both at once: v2 notices outside changes and asks, v1 silently overwrites.
+
+| v1 | v2 |
+|---|---|
+| Wheel zooms, dragging empty space pans | Wheel pans, pinch or Cmd/Ctrl + wheel zooms, dragging selects. Press `?` to switch either one back. |
+| Hold Space to select an area | Hold Space and drag to pan |
+| Clicking an item moves the view to it | Clicking only selects |
+| Right-click creates a note | Right-click opens a menu |
+| Cmd/Ctrl + K switches workspace | Opens a palette with workspaces, notes and commands |
+| Esc twice to stop editing | Esc once |
+| Moving a frame leaves its contents behind | Contents move with it (Cmd/Ctrl + drag moves the frame alone) |
+| Resizing a frame stretches its contents | Contents stay as they are (Alt/Option + drag stretches them) |
+| Clear-canvas button in the top bar | In the Tidy menu, with a confirmation |
 
 ## Files in a workspace
 
@@ -349,7 +389,7 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | File | What is in it |
 |---|---|
 | `index.html` | The page layout |
-| `welcome.html`, `media/` | The introduction page with the tour video |
+| `welcome.html`, `media/` | The introduction page with the two videos |
 | `css/app.css` | All styling |
 | `js/core.js` | Settings, dialogs, saving, workspaces, history |
 | `js/data.js` | Search index, links, HTML and Markdown, to-dos, tags, people, follow-ups |
@@ -358,7 +398,7 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `js/input.js` | Commands, keys, mouse, clipboard, files, image marks, menus |
 | `js/board.js` | Tabs, shapes, arrows, pen strokes and the drawing tools |
 | `js/share.js` | Sharing a whiteboard with one other person |
-| `js/sample.js` | The example workspaces behind "See an example" |
+| `js/sample.js` | The example workspaces behind "See an example", and the demo whiteboard for sharing |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
 The nine scripts are plain scripts loaded in that order, and they share their top-level names. `index.html` loads them with a `?v=` marker that is changed with every release, so a browser never runs a new page with old cached scripts. The page itself may still be an old copy for about ten minutes after an update; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new one at once.
