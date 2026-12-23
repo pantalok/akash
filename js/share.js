@@ -8,6 +8,8 @@
    the invite link and the reply code carry what the browsers need to find each other, and the two people pass them along
    themselves, by text or chat. The only outside request is an address lookup (STUN), which sees the two IP addresses and nothing else.
 
+   The link also comes as a QR code, made here in the page (qrCode), and each side sends its name for the label on its pointer.
+
    The shared whiteboard is a tab marked `temp`: it is left out of canvas.json, its pictures stay in memory, and it is removed
    when the session ends. The person who joins has no folder at all (MemoryStorage).
 
@@ -45,12 +47,115 @@ const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 // The connection details a browser offers (or answers with), squeezed into text that fits in a message
-async function packSdp(d) { return (d.type === 'offer' ? 'o' : 'a') + b64u(await pipe(new TextEncoder().encode(d.sdp), new CompressionStream('deflate-raw'))); }
+async function packSdp(d) {
+  const small = shrinkSdp(d); if (small) return (d.type === 'offer' ? 'O' : 'A') + b64u(small);
+  return (d.type === 'offer' ? 'o' : 'a') + b64u(await pipe(new TextEncoder().encode(d.sdp), new CompressionStream('deflate-raw')));
+}
 async function unpackSdp(text) {
   const code = (String(text).match(/[A-Za-z0-9_-]{60,}/g) || []).sort((a, b) => b.length - a.length)[0]; if (!code) throw new Error('no code in that text');
+  if (code[0] === 'O' || code[0] === 'A') { const d = growSdp(unb64(code.slice(1))); if ((d.type === 'offer') !== (code[0] === 'O')) throw new Error('the code is damaged'); return d; }
   const type = code[0] === 'o' ? 'offer' : code[0] === 'a' ? 'answer' : null; if (!type) throw new Error('not a code from Ak@sh');
   return { type, sdp: new TextDecoder().decode(await pipe(unb64(code.slice(1)), new DecompressionStream('deflate-raw'))) };
 }
+/* The short code. Of everything a browser writes into its connection details, only a few things differ from one session to the next:
+   the one-time name and password, the fingerprint of the one-time certificate, and the addresses. Those are packed as bytes; the
+   rest is the same in every browser and is written back in by growSdp on the other side. A short code makes a QR code a phone can
+   read. Details that don't look like the usual ones are not shrunk (shrinkSdp gives null) and go out in the long form instead. */
+const SETUPS = ['actpass', 'active', 'passive'], CAND_TYPES = ['host', 'srflx', 'prflx', 'relay'], MAX_CANDS = 10;
+const UUID_LOCAL = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/;
+const ascii = (s) => Array.from(s, c => c.charCodeAt(0)), hex2 = (b) => b.toString(16).padStart(2, '0');
+function addrBytes(a) {   // [kind, bytes]: 0 IPv4 · 1 IPv6 · 2 a hidden name (uuid.local) · 3 anything else, as text
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { const b = a.split('.').map(Number); if (b.every(x => x < 256)) return [0, b]; }
+  const u = UUID_LOCAL.exec(a); if (u) return [2, u.slice(1).join('').match(/../g).map(h => parseInt(h, 16))];
+  if (/^[0-9a-f:]+$/i.test(a) && a.includes(':')) {
+    const halves = a.split('::'); if (halves.length <= 2) {
+      const head = halves[0] ? halves[0].split(':') : [], tail = halves[1] ? halves[1].split(':') : [], gap = 8 - head.length - tail.length;
+      if (halves.length === 1 ? gap === 0 : gap >= 1) { const g = [...head, ...Array(halves.length === 1 ? 0 : gap).fill('0'), ...tail]; if (g.every(x => /^[0-9a-f]{1,4}$/i.test(x))) return [1, g.flatMap(x => { const v = parseInt(x, 16); return [v >> 8, v & 255]; })]; }
+    }
+  }
+  return /^[\w.:-]{1,120}$/.test(a) ? [3, [a.length, ...ascii(a)]] : null;
+}
+function shrinkSdp(d) {
+  const sdp = String(d.sdp), all = (re) => [...sdp.matchAll(re)].map(m => m[1]), only = (re) => { const a = all(re); return a.length === 1 ? a[0] : null; };
+  const ufrag = only(/^a=ice-ufrag:(\S+)\r?$/gm), pwd = only(/^a=ice-pwd:(\S+)\r?$/gm), fp = only(/^a=fingerprint:sha-256 ((?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2})\r?$/gm), setup = SETUPS.indexOf(only(/^a=setup:(\w+)\r?$/gm));
+  if (!ufrag || !pwd || !fp || setup < 0 || ufrag.length > 255 || pwd.length > 255 || /[^\x21-\x7e]/.test(ufrag + pwd)) return null;
+  if (all(/^m=(.*)$/gm).length !== 1 || !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel\r?$/m.test(sdp) || only(/^a=mid:(\S+)\r?$/gm) !== '0' || only(/^a=sctp-port:(\d+)\r?$/gm) !== '5000' || all(/^a=fingerprint:(.*)$/gm).length !== 1) return null;
+  const seen = new Set(), cands = [];
+  for (const line of all(/^a=candidate:(.*)$/gm)) {   // UDP only: that is how two browsers behind home routers reach each other
+    const p = line.trim().split(/ +/), typ = CAND_TYPES.indexOf(p[7]), port = +p[5], a = p[4] && addrBytes(p[4].toLowerCase());
+    if (p[1] !== '1' || String(p[2]).toLowerCase() !== 'udp' || p[6] !== 'typ' || typ < 0 || !(port > 0 && port < 65536) || !a) continue;
+    const bytes = [typ | a[0] << 2, ...a[1], port >> 8, port & 255], key = bytes.join(','); if (!seen.has(key)) { seen.add(key); cands.push(bytes); }
+  }
+  const keep = [...cands.filter(c => c[0] & 3), ...cands.filter(c => !(c[0] & 3))].slice(0, MAX_CANDS);   // the public address first: it is the one that matters across the internet
+  return Uint8Array.from([(d.type === 'answer' ? 1 : 0) | setup << 1, ...fp.split(':').map(h => parseInt(h, 16)), ufrag.length, ...ascii(ufrag), pwd.length, ...ascii(pwd), keep.length, ...keep.flat()]);
+}
+function growSdp(b) {
+  let at = 0; const take = (n) => { if (at + n > b.length) throw new Error('the code is cut short'); return b.subarray(at, at += n); }, str = () => String.fromCharCode(...take(take(1)[0]));
+  const flags = take(1)[0], fp = Array.from(take(32), x => hex2(x).toUpperCase()).join(':'), ufrag = str(), pwd = str(), n = take(1)[0], lines = [];
+  if (flags >> 3 || (flags >> 1) > 2 || n > MAX_CANDS || !ufrag || !pwd || /[^\x21-\x7e]/.test(ufrag + pwd)) throw new Error('the code is damaged');
+  for (let k = 0; k < n; k++) {
+    const f = take(1)[0], typ = CAND_TYPES[f & 3], kind = f >> 2 & 3; if (f >> 4) throw new Error('the code is damaged');
+    let addr;
+    if (kind === 0) addr = Array.from(take(4)).join('.');
+    else if (kind === 1) { const v = take(16), g = []; for (let j = 0; j < 16; j += 2) g.push((v[j] << 8 | v[j + 1]).toString(16)); addr = g.join(':'); }
+    else if (kind === 2) { const h = Array.from(take(16), hex2).join(''); addr = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}.local`; }
+    else { addr = str(); if (!/^[\w.:-]{1,120}$/.test(addr)) throw new Error('the code is damaged'); }
+    const pb = take(2), port = pb[0] << 8 | pb[1]; if (!port) throw new Error('the code is damaged');
+    lines.push(`a=candidate:${k + 1} 1 udp ${[126, 100, 110, 0][f & 3] * 16777216 + (65535 - k) * 256 + 255} ${addr} ${port} typ ${typ}` + (typ === 'host' ? '' : ` raddr ${kind === 1 ? '::' : '0.0.0.0'} rport 0`));
+  }
+  return { type: flags & 1 ? 'answer' : 'offer', sdp: ['v=0', 'o=- ' + Date.now() + ' 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', ...lines,
+    'a=ice-ufrag:' + ufrag, 'a=ice-pwd:' + pwd, 'a=ice-options:trickle', 'a=fingerprint:sha-256 ' + fp, 'a=setup:' + SETUPS[flags >> 1], 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144', ''].join('\r\n') };
+}
+
+/* A QR code of the invite link, so a phone in the same room can open it with its camera. Byte mode, error correction level L,
+   versions 1 to 20 (up to 858 characters). qrCode gives the rows of the square as 0 and 1, or null when the text is too long. */
+const QR_L = [null, [19, 7, 1], [34, 10, 1], [55, 15, 1], [80, 20, 1], [108, 26, 1], [136, 18, 2], [156, 20, 2], [194, 24, 2], [232, 30, 2], [274, 18, 4], [324, 20, 4], [370, 24, 4], [428, 26, 4], [461, 30, 4], [523, 22, 6], [589, 24, 6], [647, 28, 6], [721, 30, 6], [795, 28, 7], [861, 28, 8]];   // per version: data bytes, check bytes per block, blocks
+const QR_ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90]];
+function qrCode(text) {
+  const data = new TextEncoder().encode(text); let v = 1; while (v <= 20 && data.length > QR_L[v][0] - (v < 10 ? 2 : 3)) v++; if (v > 20) return null;
+  const [D, E, B] = QR_L[v], n = 17 + 4 * v, bits = [], put = (val, len) => { for (let k = len - 1; k >= 0; k--) bits.push(val >> k & 1); };
+  put(4, 4); put(data.length, v < 10 ? 8 : 16); data.forEach(x => put(x, 8)); put(0, Math.min(4, D * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  const cw = []; for (let k = 0; k < bits.length; k += 8) cw.push(parseInt(bits.slice(k, k + 8).join(''), 2)); for (let pad = 0xEC; cw.length < D; pad ^= 0xFD) cw.push(pad);
+  // Reed-Solomon check bytes over GF(256)
+  const mul = (a, b) => { let r = 0; for (; b; b >>= 1) { if (b & 1) r ^= a; a = a << 1 ^ (a & 128 ? 0x11D : 0); } return r; };
+  const gen = Array(E).fill(0); gen[E - 1] = 1; for (let i = 0, root = 1; i < E; i++, root = mul(root, 2)) for (let j = 0; j < E; j++) { gen[j] = mul(gen[j], root); if (j + 1 < E) gen[j] ^= gen[j + 1]; }
+  const check = (block) => { const rem = Array(E).fill(0); for (const x of block) { const f = x ^ rem.shift(); rem.push(0); gen.forEach((g, i) => { rem[i] ^= mul(g, f); }); } return rem; };
+  const blocks = [], short = Math.floor(D / B); for (let k = 0, at = 0; k < B; k++) { const d = cw.slice(at, at += short + (k >= B - D % B ? 1 : 0)); blocks.push([d, check(d)]); }
+  const stream = []; for (let k = 0; k <= short; k++) blocks.forEach(b => { if (k < b[0].length) stream.push(b[0][k]); }); for (let k = 0; k < E; k++) blocks.forEach(b => stream.push(b[1][k]));
+  // The fixed parts of the square
+  const m = Array.from({ length: n }, () => Array(n).fill(0)), fixed = Array.from({ length: n }, () => Array(n).fill(0)), set = (x, y, on) => { if (x < 0 || y < 0 || x >= n || y >= n) return; m[y][x] = on ? 1 : 0; fixed[y][x] = 1; };
+  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const r = Math.max(Math.abs(dx), Math.abs(dy)); set(cx + dx, cy + dy, r !== 2 && r !== 4); }
+  const al = QR_ALIGN[v], last = al.length - 1; al.forEach((cx, i) => al.forEach((cy, j) => { if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) return; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }));
+  const format = (g, mask) => {   // which mask is used, written twice
+    let rem = 8 | mask; for (let k = 0; k < 10; k++) rem = rem << 1 ^ (rem >> 9) * 0x537; const f = ((8 | mask) << 10 | rem) ^ 0x5412, bit = (k) => f >> k & 1, w = (x, y, on) => { g[y][x] = on; fixed[y][x] = 1; };
+    for (let k = 0; k <= 5; k++) w(8, k, bit(k)); w(8, 7, bit(6)); w(8, 8, bit(7)); w(7, 8, bit(8)); for (let k = 9; k < 15; k++) w(14 - k, 8, bit(k));
+    for (let k = 0; k < 8; k++) w(n - 1 - k, 8, bit(k)); for (let k = 8; k < 15; k++) w(8, n - 15 + k, bit(k)); w(8, n - 8, 1);
+  };
+  format(m, 0);
+  if (v >= 7) { let rem = v; for (let k = 0; k < 12; k++) rem = rem << 1 ^ (rem >> 11) * 0x1F25; const f = v << 12 | rem; for (let k = 0; k < 18; k++) { const a = n - 11 + k % 3, b = Math.floor(k / 3); set(a, b, f >> k & 1); set(b, a, f >> k & 1); } }
+  // The data, in a zigzag from the bottom right corner
+  let at = 0; for (let right = n - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let vert = 0; vert < n; vert++) for (let j = 0; j < 2; j++) { const x = right - j, y = (right + 1 & 2) === 0 ? n - 1 - vert : vert; if (!fixed[y][x] && at < stream.length * 8) { m[y][x] = stream[at >> 3] >> (7 - (at & 7)) & 1; at++; } } }
+  // Try the eight masks and keep the one that is easiest for a camera
+  const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x, y) => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+  const penalty = (g) => {
+    let p = 0, dark = 0; const lines = g.map(r => r.join('')); for (let x = 0; x < n; x++) { let col = ''; for (let y = 0; y < n; y++) col += g[y][x]; lines.push(col); }
+    for (const s of lines) { for (const run of s.match(/0{5,}|1{5,}/g) || []) p += run.length - 2; p += 40 * ((s.match(/(?=10111010000)/g) || []).length + (s.match(/(?=00001011101)/g) || []).length); }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { dark += g[y][x]; if (x < n - 1 && y < n - 1 && g[y][x] === g[y][x + 1] && g[y][x] === g[y + 1][x] && g[y][x] === g[y + 1][x + 1]) p += 3; }
+    return p + 10 * Math.max(0, Math.ceil(Math.abs(dark * 20 - n * n * 10) / (n * n)) - 1);
+  };
+  let best = null, low = Infinity;
+  MASKS.forEach((f, k) => { const g = m.map((row, y) => row.map((bit, x) => fixed[y][x] || f(x, y) ? bit : bit ^ 1)); format(g, k); const p = penalty(g); if (p < low) { low = p; best = g; } });
+  return best;
+}
+function qrCanvas(text, px = 3) {   // always dark on white, with the white border a camera needs
+  const g = qrCode(text); if (!g) return null; const n = g.length, edge = 4, c = document.createElement('canvas'), s = px * 2, ctx = c.getContext('2d');
+  c.width = c.height = (n + edge * 2) * s; c.style.width = c.style.height = (n + edge * 2) * px + 'px'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.fillStyle = '#000';
+  g.forEach((row, y) => row.forEach((on, x) => { if (on) ctx.fillRect((x + edge) * s, (y + edge) * s, s, s); })); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'QR code of the invite link'); return c;
+}
+const cleanName = (s) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const phoneSized = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)');
+
 function cleanItem(i) {   // an item from the other side, or null when it can't be trusted
   if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.id !== 'string' || !/^[\w-]{1,40}$/.test(i.id) || !SHARE_TYPES.has(i.type)) return null;
   for (const k of ['x', 'y', 'width', 'height']) if (!Number.isFinite(i[k])) return null;
@@ -69,6 +174,17 @@ const Share = {
   board: null, pc: null, dc: null, code: '', link: '', error: '',
   shadow: new Map(), order: '', blobs: new Map(), wanted: new Set(), out: [], parts: new Map(), seq: 0, timer: null, beat: null, giveUp: null, missed: 0, away: false, waiting: false, curAt: 0, curOn: false,
   get on() { return this.state !== 'off'; },
+  /* Names: each person's own name is kept in their browser and sent to the other one when they connect, for the label on the pointer. */
+  peerName: '', qr: null,
+  get me() { try { return cleanName(localStorage.getItem('akash_share_name')); } catch (e) { return ''; } },
+  async askName(again = false) {   // asked once; false when the question was dismissed
+    const have = this.me; if (have && !again) return true;
+    const v = await dialog({ title: 'Your name', message: 'It is shown next to your pointer on the other person’s screen. It is remembered in this browser, so you are asked only once.', input: have, placeholder: 'Your name', buttons: [{ label: again ? 'Cancel' : 'Skip', value: again ? null : '' }, { label: again ? 'Save' : 'Continue', value: true, primary: true }] });
+    if (v === null) return false; const name = cleanName(v);
+    if (name || again) { try { if (name) localStorage.setItem('akash_share_name', name); else localStorage.removeItem('akash_share_name'); } catch (e) {} }
+    if (this.state === 'connected') this.send({ t: 'me', name }); this.panelIfOpen(); return true;
+  },
+  phone() { document.body.classList.toggle('phone', this.role === 'guest' && phoneSized.matches); },
   /* A short diary of the connection, for the "Copy debug info" button. It holds states and kinds of address: no addresses, no codes, nothing from the whiteboard. */
   log: [], t0: Date.now(),
   note(text) { this.log.push(Math.round((Date.now() - this.t0) / 1000) + 's ' + text); if (this.log.length > 120) this.log.splice(20, 1); },
@@ -97,6 +213,7 @@ const Share = {
     if (this.on) { this.panel(true); return; }
     if (!storage) { toast('Open a workspace first'); return; }
     if (!window.RTCPeerConnection || !window.CompressionStream) { toast('This browser can’t share a whiteboard. Use a current Chrome, Edge, Firefox or Safari.', 5000); return; }
+    if (!await this.askName() || this.on || !storage) return;
     this.role = 'host'; this.board = newBoard({ id: 'shared_' + uid(), name: 'Shared whiteboard', temp: true });
     boards.push(this.board); pushNavHistory(); switchBoard(this.board.id); await this.invite();
   },
@@ -133,7 +250,8 @@ const Share = {
     let offer; try { offer = await unpackSdp(code); if (offer.type !== 'offer') throw new Error('wrong kind of code'); } catch (e) { await dialog({ title: 'This invite can’t be read', message: 'The link is incomplete or was changed on the way. Ask for it again.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     if (!await bootCanvas(new MemoryStorage('Shared whiteboard'), null)) return;
     this.role = 'guest'; this.board = boards[0]; this.board.name = 'Shared whiteboard'; this.board.temp = true; renderTabs();
-    this.note('guest: opened an invite'); this.state = 'inviting'; this.code = this.error = ''; document.body.classList.add('guest'); this.panel(true);
+    this.note('guest: opened an invite'); this.state = 'inviting'; this.code = this.error = ''; document.body.classList.add('guest'); this.phone();
+    await this.askName(); if (this.role !== 'guest') return; this.panel(true);
     try {
       const pc = this.peer(); pc.ondatachannel = (e) => this.wire(e.channel);
       await pc.setRemoteDescription(offer); await pc.setLocalDescription(await pc.createAnswer()); await this.gathered(pc); if (pc !== this.pc) return;
@@ -148,7 +266,8 @@ const Share = {
     dc.onclose = () => { if (dc === this.dc) this.lost(); };
   },
   connected() {
-    this.note('CONNECTED'); this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear();
+    this.note('CONNECTED'); this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear(); this.peerName = '';
+    this.send({ t: 'me', name: this.me });
     if (this.role === 'host') { this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.remember(); }
     // Counted in beats, not by the clock: a page that was suspended has not missed anything it could have heard
     clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.note('other side quiet'); this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
@@ -183,6 +302,7 @@ const Share = {
     if (m.t === 'ops') this.apply(m);
     else if (m.t === 'hello' && this.role === 'guest') { if (typeof m.name === 'string') { this.board.name = m.name.slice(0, 60); renderTabs(); } this.apply({ set: m.items, all: true }); }
     else if (m.t === 'cur') this.cursor(m);
+    else if (m.t === 'me') { this.peerName = cleanName(m.name); const c = $('peer-cursor'); if (c) c.textContent = this.peerLabel(); this.panelIfOpen(); }
     else if (m.t === 'want') this.sendImage(m.file);
     else if (m.t === 'img') this.gotImage(m);
     else if (m.t === 'bye') { this.note('other side said goodbye'); this.ended('The other person ended the session.'); }
@@ -228,10 +348,11 @@ const Share = {
     if (this.state !== 'connected' || e.timeStamp - this.curAt < 50) return; const on = boardId === this.board.id && viewport.contains(e.target);
     if (!on && !this.curOn) return; this.curAt = e.timeStamp; this.curOn = on; const w = screenToWorld(e.clientX, e.clientY); this.send(on ? { t: 'cur', x: r1(w.x), y: r1(w.y) } : { t: 'cur' });
   },
+  peerLabel() { return this.peerName || (this.role === 'host' ? 'Guest' : 'Host'); },
   cursor(m) {
     let c = $('peer-cursor'); const show = Number.isFinite(m.x) && Number.isFinite(m.y) && boardId === this.board.id;
     if (!show) { if (c) c.remove(); return; }
-    if (!c) { c = el_('div', '', this.role === 'host' ? 'Guest' : 'Host'); c.id = 'peer-cursor'; } if (c.parentNode !== world || c.nextSibling) world.appendChild(c);
+    if (!c) { c = el_('div', '', this.peerLabel()); c.id = 'peer-cursor'; } if (c.parentNode !== world || c.nextSibling) world.appendChild(c);
     c.style.left = m.x + 'px'; c.style.top = m.y + 'px';
   },
 
@@ -258,8 +379,8 @@ const Share = {
   // Host: close the session and remove the shared tab (or turn it into a normal one). Also called when another workspace is opened.
   async reset(keep = false) {
     if (!this.on) return; const b = this.board, guest = this.role === 'guest';
-    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = '';
-    const c = $('peer-cursor'); if (c) c.remove(); $('share-panel').classList.remove('visible'); document.body.classList.remove('guest'); this.button();
+    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = ''; this.peerName = ''; this.qr = null;
+    const c = $('peer-cursor'); if (c) c.remove(); $('share-panel').classList.remove('visible'); document.body.classList.remove('guest'); this.phone(); this.button();
     if (guest || !b || !boards.includes(b)) { this.blobs.clear(); return; }
     syncBoard();
     if (keep) { delete b.temp; b.name = b.name === 'Shared whiteboard' ? 'Whiteboard from a shared session' : b.name; await this.persistImages(b); this.blobs.clear(); renderTabs(); scheduleSave(); return; }
@@ -283,17 +404,21 @@ const Share = {
     const p = $('share-panel'); this.button(); if (!show || !this.on) { p.classList.remove('visible'); return; }
     p.innerHTML = ''; const add = (tag, cls, text) => p.appendChild(el_(tag, cls, text)), host = this.role === 'host';
     const x = add('button', 'sp-close', '×'); x.title = 'Hide (the session goes on)'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => p.classList.remove('visible');
-    const copyRow = (value, label) => { const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', label); f.readOnly = true; f.value = value; f.onfocus = () => f.select(); f.setAttribute('aria-label', label); b.onclick = async () => { try { await navigator.clipboard.writeText(value); toast('Copied. Paste it into a message.', 1800); } catch (e) { f.focus(); f.select(); toast('Select it and copy with ' + prettyKey('Mod+C')); } }; row.append(f, b); };
+    const copyRow = (value, label, sendToo) => { const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', label); f.readOnly = true; f.value = value; f.onfocus = () => f.select(); f.setAttribute('aria-label', label); b.onclick = async () => { try { await navigator.clipboard.writeText(value); toast('Copied. Paste it into a message.', 1800); } catch (e) { f.focus(); f.select(); toast('Select it and copy with ' + prettyKey('Mod+C')); } }; row.append(f, b);
+      if (sendToo && navigator.share) { const s = el_('button', 'btn', 'Send…'); s.title = 'Pick an app to send it with'; s.onclick = () => navigator.share({ text: value }).catch(() => {}); row.appendChild(s); } };
+    const who = this.peerName ? ' with ' + this.peerName : '';
     const endBtn = (label) => { const b = add('button', 'btn sp-end', label); b.onclick = () => this.end(); };
-    if (this.state === 'connected' && this.away) { add('h3', '', 'Waiting for the other person'); add('p', '', 'Their browser has gone quiet. On a phone that happens when they switch to another app or lock the screen. You are reconnected as soon as they are back on the whiteboard page. ' + (host ? 'Your whiteboard is still here.' : 'Keep this tab open.')); endBtn(host ? 'End session' : 'Leave'); }
-    else if (this.state === 'connected') { add('h3', '', 'Connected'); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); endBtn(host ? 'End session' : 'Leave'); }
+    if (this.state === 'connected' && this.away) { add('h3', '', this.peerName ? 'Waiting for ' + this.peerName : 'Waiting for the other person'); add('p', '', 'Their browser has gone quiet. On a phone that happens when they switch to another app or lock the screen. You are reconnected as soon as they are back on the whiteboard page. ' + (host ? 'Your whiteboard is still here.' : 'Keep this tab open.')); endBtn(host ? 'End session' : 'Leave'); }
+    else if (this.state === 'connected') { add('h3', '', 'Connected' + who); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); endBtn(host ? 'End session' : 'Leave'); }
     else if (host && this.state === 'alone') { add('h3', '', 'The other person left'); add('p', '', 'The whiteboard is still here. Send a new invite to let them back in, or end the session to erase it.'); const b = add('button', 'btn primary', 'New invite'); b.onclick = () => { this.error = ''; this.invite(); }; endBtn('End session'); }
     else if (host) {
       add('h3', '', 'Share this whiteboard').appendChild(el_('span', 'beta', 'beta'));
       if (!this.link && !this.error) add('p', '', 'Preparing the invite…');
       if (this.link) {
-        add('p', 'sp-step', '1. Send this link to the other person, by text or chat.'); copyRow(this.link, 'Copy link');
-        if (location.protocol === 'file:') add('p', 'sp-note', 'You opened the app from a file, so this link only works on this computer. Open it from its web address to invite someone else.');
+        const web = location.protocol !== 'file:'; if (!this.qr || this.qr.link !== this.link) this.qr = { link: this.link, canvas: web ? qrCanvas(this.link) : null };
+        add('p', 'sp-step', '1. Send this link to the other person, by text or chat.' + (this.qr.canvas ? ' If they are next to you, they can point a phone camera at the square instead.' : '')); copyRow(this.link, 'Copy link');
+        if (this.qr.canvas) add('div', 'sp-qr').appendChild(this.qr.canvas);
+        if (!web) add('p', 'sp-note', 'You opened the app from a file, so this link only works on this computer. Open it from its web address to invite someone else.');
         add('p', 'sp-step', '2. They open it and send you back a reply code. Paste it here.');
         const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', 'Connect'); f.placeholder = 'Reply code'; f.setAttribute('aria-label', 'Reply code'); f.autocomplete = 'off'; f.spellcheck = false;
         const go = () => { if (f.value.trim()) this.accept(f.value); }; b.onclick = go; f.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }; f.onpaste = () => setTimeout(go, 0); row.append(f, b);
@@ -305,17 +430,19 @@ const Share = {
       const again = add('button', 'btn', 'New link'); again.onclick = () => { this.error = ''; this.invite(); }; endBtn('Cancel sharing');
     } else {
       add('h3', '', 'You are invited to a whiteboard');
-      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code'); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
+      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code', true); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
       else if (!this.error) add('p', '', 'Preparing your reply…');
       if (this.error) add('p', 'sp-error', this.error);
       endBtn('Cancel');
     }
+    const me = this.me, nm = add('button', 'sp-debug-btn', me ? `You appear as “${me}”. Change` : 'Add your name for your pointer'); nm.onclick = () => this.askName(true);
     const dbg = add('button', 'sp-debug-btn', 'Copy debug info'); dbg.title = 'A short technical report to paste when sharing does not work. No addresses, no codes, nothing from the whiteboard.'; dbg.onclick = () => this.copyDebug();
-    const r = $('share-btn').getBoundingClientRect(); p.classList.add('visible'); p.style.top = (r.bottom + 10) + 'px'; p.style.left = clamp(r.right - p.offsetWidth, 8, innerWidth - p.offsetWidth - 8) + 'px';
+    const r = $('share-btn').getBoundingClientRect(); p.classList.add('visible'); p.style.top = (r.bottom + 10) + 'px'; p.style.maxHeight = Math.max(200, innerHeight - r.bottom - 22) + 'px'; p.style.left = clamp(r.right - p.offsetWidth, 8, innerWidth - p.offsetWidth - 8) + 'px';
   }
 };
 $('share-btn').onclick = () => { if (Share.on && $('share-panel').classList.contains('visible')) $('share-panel').classList.remove('visible'); else Share.open(); };
 window.addEventListener('pointermove', (e) => Share.point(e), { passive: true });
+phoneSized.addEventListener('change', () => { Share.phone(); Share.panelIfOpen(); });
 window.addEventListener('pagehide', () => { if (Share.state === 'connected') Share.send({ t: 'bye' }); });
 // An invite link looks like …/#join=CODE. The code is taken out of the address bar straight away.
 const joinCode = () => { const m = /^#join=([A-Za-z0-9_-]{60,})$/.exec(location.hash); return m && m[1]; };

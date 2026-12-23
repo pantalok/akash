@@ -219,9 +219,13 @@ Sharing is new and marked **beta** in the app: it has been tried between two com
 
 For talking something through with one other person. Both of you see and edit the same whiteboard, live, and it is gone when the session ends.
 
-1. Open a workspace and click **Share**. A new tab, **Shared whiteboard**, opens, with an invite link.
-2. **Copy link** and send it to the other person, by text or chat. They open it in their browser; there is nothing to install and they need no folder.
-3. Their page shows a **reply code**. They send it back to you, you paste it in, and you are connected.
+1. Open a workspace and click **Share**. The first time, you are asked for your name. A new tab, **Shared whiteboard**, opens, with an invite link and a QR code of it.
+2. **Copy link** and send it to the other person, by text or chat. If they are next to you, they can point a phone camera at the QR code instead. They open it in their browser; there is nothing to install and they need no folder.
+3. Their page shows a **reply code**. They send it back to you (**Send…** on a phone picks the app to send it with), you paste it in, and you are connected.
+
+**Names.** Each of you is asked for a name once. It is the label on your pointer on the other person's screen. It is remembered in your own browser only and sent to nobody but the person you share with. Change it at the foot of the share panel; **Skip** leaves the labels at "Host" and "Guest".
+
+**On a phone**, the person who joins gets a layout for a small screen: the tools are in a row along the bottom (swipe the row for more), undo and redo are at the top right, and the workspace buttons that mean nothing in a shared session are left out. One finger draws with the tool that is picked, or moves things with the arrow tool. Two fingers move and zoom the whiteboard.
 
 On a phone, the page is paused while its owner is in another app, for instance to send you the reply code. So the connection is made when they are back on the whiteboard page: paste the code and wait, it connects by itself. The same goes for a pause in the middle of a session: your side says it is waiting, and carries on when they return. After five minutes of silence the session treats them as gone.
 
@@ -234,7 +238,8 @@ Then both of you can draw, write notes, paste pictures, move and delete things. 
 - **When it won't connect:** first make sure the other person has the whiteboard page on screen. If it still does not connect after five minutes, a network is in the way: the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
 - **Copy debug info**, at the foot of the share panel on both sides, copies a short technical report for when sharing does not work: the browser, the connection states, which kinds of route were tried and a diary of what happened. It contains kinds of address (for example "ipv4 public"), never the addresses themselves, and no codes or whiteboard content.
 - If both of you change the same note or shape at the same moment, the later change wins. Undo also takes back what the other person did since your last step.
-- Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer.
+- Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer, between a Mac and a Windows computer, and with the Safari engine as the one who joins; a phone-sized screen with touch was tried in Chrome's phone mode, not yet on many real phones.
+- The invite link and the reply code are short (about 200 characters) because they hold only what differs from one session to the next: a one-time name and password, the fingerprint of a one-time certificate and the addresses the browser can be reached at. The page writes the rest back in on the other side. A browser whose connection details look unusual gets the older, longer form instead, and both forms are accepted. A QR code is shown when the link is short enough for one.
 
 ## Tag and format bar
 

@@ -258,7 +258,7 @@ function startPan(e, onClick) {
   track(e, { onMove: ev => { panBy(ev.clientX - x, ev.clientY - y); x = ev.clientX; y = ev.clientY; }, onEnd: (ev, moved) => { viewport.classList.remove('panning'); if (!moved && onClick) onClick(ev); } });
 }
 viewport.addEventListener('pointerdown', (e) => {
-  closeMenu(); if (dragging) return;
+  closeMenu(); if (dragging || (e.pointerType === 'touch' && fingers.size > 1)) return;
   const itemEl = e.target.closest('.item'), item = itemEl && byId(itemEl.dataset.id), right = e.button === 2 || (e.button === 0 && e.ctrlKey && isMac);
   const inText = item && item.id === Ed.id && e.target.closest('.text-content');
   if (e.button === 1 || (e.button === 0 && !right && !inText && (spaceDown || tool === 'hand')) || (e.pointerType === 'touch' && !item && (tool === 'select' || tool === 'hand'))) { e.preventDefault(); startPan(e, () => { if (e.pointerType === 'touch') { Ed.finish(); selectItem(null); } }); return; }
@@ -380,6 +380,22 @@ viewport.addEventListener('click', (e) => {
   window.open(a.href, '_blank', 'noopener');
 });
 let downAt = null; viewport.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; }, true);
+/* Touch: two fingers move and zoom the canvas, whatever tool is picked. Whatever the first finger had started is called off and taken back. */
+const fingers = new Map(); let pinch = null, callingOff = false;
+const pinchNow = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+viewport.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size < 2) return;
+  e.stopPropagation(); e.preventDefault(); if (fingers.size > 2 || Ed.id) return;
+  const n = undoStack.length; callingOff = true;
+  try { for (const [id, f] of fingers) if (id !== e.pointerId) window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch', clientX: f.x, clientY: f.y })); } finally { callingOff = false; }
+  if (undoStack.length > n) { performUndo(); redoStack.pop(); }
+  cancelAnimationFrame(viewAnim); const c = pinchNow(); pinch = { d: c.d, zoom: state.zoom, w: screenToWorld(c.x, c.y) };
+}, true);
+window.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId); if (!f) return; f.x = e.clientX; f.y = e.clientY; if (!pinch || fingers.size !== 2) return;
+  const c = pinchNow(); state.zoom = clamp(pinch.zoom * c.d / pinch.d, 0.1, 5); state.pan.x = c.x - pinch.w.x * state.zoom; state.pan.y = c.y - pinch.w.y * state.zoom; applyTransform(); scheduleViewSave();
+}, true);
+['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, (e) => { if (!callingOff && fingers.delete(e.pointerId) && fingers.size < 2) pinch = null; }, true));
 const lastDragMoved = (e) => !!downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
 
 /* Wheel: two fingers / wheel pans, pinch or Cmd/Ctrl+wheel zooms. Works the same while writing. */
