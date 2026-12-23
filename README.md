@@ -337,4 +337,4 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `js/sample.js` | The example workspaces behind "See an example" |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
-The nine scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
+The nine scripts are plain scripts loaded in that order, and they share their top-level names. `index.html` loads them with a `?v=` marker that is changed with every release, so a browser never runs a new page with old cached scripts. The page itself may still be an old copy for about ten minutes after an update; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new one at once.
