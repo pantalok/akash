@@ -231,6 +231,18 @@ On a phone, the page is paused while its owner is in another app, for instance t
 
 Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
 
+### Chat, voice and screen
+
+Once you are connected, three buttons appear next to **Share**. They are there only while the other person is connected.
+
+- **Chat.** A panel for messages between the two of you. Enter sends, Shift+Enter makes a new line, links can be clicked, and code keeps its line breaks. A number on the button counts what you have not read. The messages are gone when the session ends.
+- **Microphone.** Click it to talk; the browser asks for permission the first time. The other person hears you straight away and sees "mic on" next to their buttons; they click their own microphone to talk back. Click again to turn it off, which lets go of the microphone. If a phone shows **Tap to hear**, tap it: some browsers play sound only after a tap.
+- **Screen.** Click it and pick a window, a browser tab or the whole screen in the browser's own picker. The other person sees it in a panel over the whiteboard that they can drag, make larger, open full screen or hide. Click the button again, or use the browser's own **Stop sharing**, to stop. Both of you can show a screen at the same time. A phone can watch a screen but cannot show its own.
+
+Sound and screen go the same way as the whiteboard: directly between the two browsers, encrypted, with no server in between, and nothing is recorded. Everything is switched off when the session ends or the other person leaves. On a phone, sound stops while its owner is in another app or the screen is locked.
+
+The tag `v2.5` is the app as it was before chat, voice and screen were added.
+
 - **It is not kept.** The shared whiteboard is never written to `canvas.json`, and its pictures stay in memory. When you end the session it is erased on both screens. If the other person closes their tab, their copy is gone; yours stays until you end the session, and **New invite** lets them back in. Closing your own tab ends it for both.
 - **Keep a copy** when you end the session, if you want it after all: the whiteboard becomes a normal tab in your workspace. The other person never keeps one.
 - **Who can get in:** only someone who has the link, and only one person. The link is single-use and goes stale after a few minutes; **New link** makes a fresh one. Anyone who can read the message you sent the link in could use it first, so send it the way you would send anything private.
@@ -238,7 +250,7 @@ Then both of you can draw, write notes, paste pictures, move and delete things. 
 - **When it won't connect:** first make sure the other person has the whiteboard page on screen. If it still does not connect after five minutes, a network is in the way: the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
 - **Copy debug info**, at the foot of the share panel on both sides, copies a short technical report for when sharing does not work: the browser, the connection states, which kinds of route were tried and a diary of what happened. It contains kinds of address (for example "ipv4 public"), never the addresses themselves, and no codes or whiteboard content.
 - If both of you change the same note or shape at the same moment, the later change wins. Undo also takes back what the other person did since your last step.
-- Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer, between a Mac and a Windows computer, and with the Safari engine as the one who joins; a phone-sized screen with touch was tried in Chrome's phone mode, not yet on many real phones.
+- Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer, between a Mac and a Windows computer, and with the Safari engine as the one who joins; a phone-sized screen with touch was tried in Chrome's phone mode, not yet on many real phones. Chat, voice and screen were tested with a simulated microphone and screen, in Chrome on both sides and with the Safari engine as the one who listens and watches.
 - The invite link and the reply code are short (about 200 characters) because they hold only what differs from one session to the next: a one-time name and password, the fingerprint of a one-time certificate and the addresses the browser can be reached at. The page writes the rest back in on the other side. A browser whose connection details look unusual gets the older, longer form instead, and both forms are accepted. A QR code is shown when the link is short enough for one.
 
 ## Tag and format bar

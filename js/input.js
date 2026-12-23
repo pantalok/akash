@@ -79,6 +79,9 @@ const CMDS = [
   { id: 'clearAll', g: 'File', label: 'Clear the canvas…', run: async () => { if (!state.items.length) return; if (await dialog({ title: 'Clear the canvas?', message: `Removes all ${state.items.length} items. You can undo this until you close the tab.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, primary: true }] })) { pushUndo(); state.items = []; state.selectedIds.clear(); renderAll(); scheduleSave(); } } },
   { id: 'clearBoard', g: 'File', label: 'Clear this whiteboard…', run: () => clearBoard() },
   { id: 'share', g: 'File', label: 'Share a whiteboard with someone… (beta)', run: () => Share.open() },
+  { id: 'chat', g: 'File', label: 'Shared session: chat', run: () => Share.toggleChat() },
+  { id: 'mic', g: 'File', label: 'Shared session: microphone on or off', run: () => Share.toggleMic() },
+  { id: 'screen', g: 'File', label: 'Shared session: show your screen, or stop showing it', run: () => Share.toggleScreen() },
   { id: 'tour', g: 'File', label: 'Take the tour', run: () => startTour() },
 
   { id: 'finish', g: 'Writing', label: 'Finish editing', keys: ['Escape'], ctx: 'edit', run: () => Ed.finish() },
