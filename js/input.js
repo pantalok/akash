@@ -12,6 +12,14 @@ const CMDS = [
   { id: 'hand', g: 'Tools', label: 'Hand tool (drag to pan)', keys: ['H'], run: () => setTool('hand') },
   { id: 'note', g: 'Tools', label: 'New note at the pointer', keys: ['N', 'T'], run: () => { const p = pointerWorld(); addText(p.x, p.y); } },
   { id: 'frame', g: 'Tools', label: 'Draw a frame', keys: ['F'], run: () => setTool('frame') },
+  { id: 'rect', g: 'Tools', label: 'Draw a rectangle', keys: ['R'], run: () => setTool('rect') },
+  { id: 'ellipse', g: 'Tools', label: 'Draw an ellipse', keys: ['O'], run: () => setTool('ellipse') },
+  { id: 'diamond', g: 'Tools', label: 'Draw a diamond (a decision)', run: () => setTool('diamond') },
+  { id: 'cylinder', g: 'Tools', label: 'Draw a cylinder (a database)', run: () => setTool('cylinder') },
+  { id: 'arrow', g: 'Tools', label: 'Draw an arrow, or connect two things', keys: ['L'], run: () => setTool('arrow') },
+  { id: 'straight', g: 'Tools', label: 'Draw a plain line', run: () => setTool('straight') },
+  { id: 'pen', g: 'Tools', label: 'Pen (draw freely)', keys: ['B'], run: () => setTool('pen') },
+  { id: 'eraser', g: 'Tools', label: 'Eraser (shapes, pen strokes, lines and arrows)', keys: ['E'], run: () => setTool('eraser') },
   { id: 'image', g: 'Tools', label: 'Add images…', run: () => $('file-input').click() },
   { id: 'file', g: 'Tools', label: 'Add files…', run: () => $('doc-input').click() },
 
@@ -58,6 +66,9 @@ const CMDS = [
   { id: 'findAll', g: 'Find & go', label: 'Search all workspaces', keys: ['Mod+Shift+F'], ctx: 'any', run: () => openSearch(true) },
   { id: 'goBack', g: 'Find & go', label: 'Back', keys: ['Alt+ArrowLeft'], run: () => navGo(-1) },
   { id: 'goFwd', g: 'Find & go', label: 'Forward', keys: ['Alt+ArrowRight'], run: () => navGo(1) },
+  { id: 'newTab', g: 'Find & go', label: 'New whiteboard tab', run: () => addBoard() },
+  { id: 'nextTab', g: 'Find & go', label: 'Next tab', keys: ['Alt+]'], run: () => stepBoard(1) },
+  { id: 'prevTab', g: 'Find & go', label: 'Previous tab', keys: ['Alt+['], run: () => stepBoard(-1) },
   { id: 'open', g: 'Find & go', label: 'Open or create a workspace folder…', keys: ['Mod+O'], run: pickFolder },
   { id: 'help', g: 'Find & go', label: 'Shortcuts & settings', keys: ['?'], run: openSheet },
 
@@ -66,6 +77,7 @@ const CMDS = [
   { id: 'restore', g: 'File', label: 'Restore a backup…', run: restoreBackup },
   { id: 'fitNotes', g: 'File', label: 'Tidy: fit notes to their text', run: () => { const t = selectedItems().filter(i => i.type === 'text'), all = t.length ? t : state.items.filter(i => i.type === 'text'); pushUndo(); all.forEach(i => { if (i.layout === 'auto') return bestFit(i); delete i.manualH; fitNote(i); if (i.height > readArea().h) bestFit(i); }); renderAll(); scheduleSave(); toast('Fitted ' + all.length + ' notes'); } },
   { id: 'clearAll', g: 'File', label: 'Clear the canvas…', run: async () => { if (!state.items.length) return; if (await dialog({ title: 'Clear the canvas?', message: `Removes all ${state.items.length} items. You can undo this until you close the tab.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, primary: true }] })) { pushUndo(); state.items = []; state.selectedIds.clear(); renderAll(); scheduleSave(); } } },
+  { id: 'clearBoard', g: 'File', label: 'Clear this whiteboard…', run: () => clearBoard() },
   { id: 'tour', g: 'File', label: 'Take the tour', run: () => startTour() },
 
   { id: 'finish', g: 'Writing', label: 'Finish editing', keys: ['Escape'], ctx: 'edit', run: () => Ed.finish() },
@@ -224,8 +236,13 @@ window.addEventListener('blur', () => { spaceDown = false; updateCursor(); if (i
 
 /* ── Tools and pointer ── */
 let tool = 'select', dragging = false;
-function setTool(t) { tool = t; updateCursor(); if (t === 'frame') toast('Drag to draw a frame. Esc to cancel.', 1800); }
-function updateCursor() { viewport.classList.toggle('hand', spaceDown || tool === 'hand'); viewport.classList.toggle('draw', tool === 'frame'); }
+const TOOL_HINTS = { frame: 'Drag to draw a frame. Esc to cancel.', arrow: 'Drag from one thing to another to connect them. Esc to cancel.', straight: 'Drag to draw a line. Shift keeps it straight. Esc to cancel.', pen: 'Draw freely. Esc when you are done.', eraser: 'Drag over shapes, pen strokes, lines and arrows to erase them. Esc when you are done.' };
+function setTool(t) {
+  if (t !== 'select' && t !== 'hand') Ed.finish();
+  const same = tool === t; tool = t; updateCursor(); document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  if (!same && (TOOL_HINTS[t] || SHAPE_NAMES[t])) toast(TOOL_HINTS[t] || 'Drag to draw. Click for a standard size. Esc to cancel.', 2000);
+}
+function updateCursor() { viewport.classList.toggle('hand', spaceDown || tool === 'hand'); viewport.classList.toggle('draw', tool !== 'select' && tool !== 'hand'); }
 function pointerWorld() { const el = document.elementFromPoint(mousePos.x, mousePos.y), a = clearArea(); return el && viewport.contains(el) ? screenToWorld(mousePos.x, mousePos.y) : screenToWorld((a.l + a.r) / 2 - 160, (a.t + a.b) / 2 - 60); }
 // Follow a drag to its end. onMove gets the latest event; while `edge` is set, dragging against the window edge pans the view.
 function track(e, { onMove, onEnd, edge = false }) {
@@ -243,18 +260,19 @@ viewport.addEventListener('pointerdown', (e) => {
   closeMenu(); if (dragging) return;
   const itemEl = e.target.closest('.item'), item = itemEl && byId(itemEl.dataset.id), right = e.button === 2 || (e.button === 0 && e.ctrlKey && isMac);
   const inText = item && item.id === Ed.id && e.target.closest('.text-content');
-  if (e.button === 1 || (e.button === 0 && !right && !inText && (spaceDown || tool === 'hand')) || (e.pointerType === 'touch' && !item)) { e.preventDefault(); startPan(e, () => { if (e.pointerType === 'touch') { Ed.finish(); selectItem(null); } }); return; }
+  if (e.button === 1 || (e.button === 0 && !right && !inText && (spaceDown || tool === 'hand')) || (e.pointerType === 'touch' && !item && (tool === 'select' || tool === 'hand'))) { e.preventDefault(); startPan(e, () => { if (e.pointerType === 'touch') { Ed.finish(); selectItem(null); } }); return; }
   if (right) {
     if (!inText) { noNativeMenu = Infinity; window.addEventListener('pointerup', () => { noNativeMenu = Date.now() + 600; }, { once: true }); }
     startPan(e, ev => { if (inText) return; Ed.finish(); if (item) { if (!item.locked && !state.selectedIds.has(item.id)) selectItem(item.id); itemMenu(ev.clientX, ev.clientY, item); } else canvasMenu(ev.clientX, ev.clientY); }); return; }
   if (e.button !== 0) return;
-  if (e.target.closest('[contenteditable="true"].frame-title')) return;
+  if (e.target.closest('[contenteditable="true"].frame-title, [contenteditable].shape-text')) return;
   if (e.target.classList.contains('handle')) { startResize(e, item, e.target.dataset.dir); return; }
   if (e.target.closest('.note-grip')) { startMove(e, [item], item); return; }
   if (onScrollbar(e)) { if (Ed.id !== item.id) { Ed.finish(); selectItem(item.id); } return; }   // let the browser drag it
   if (inText) { const line = e.target.closest('.cb-line'); if (line && onCheckbox(e, line)) { e.preventDefault(); Ed.toggleCheck(line); } return; }
   if (Ed.id) Ed.finish(); else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (tool === 'frame') { drawFrame(e); return; }
+  if (tool !== 'select') { startDrawTool(e); return; }
   const bg = !item || item.locked;
   if (bg) { if (opt('drag') === 'pan' && !e.shiftKey) startPan(e, () => selectItem(null)); else marquee(e); return; }
   if (e.target.closest('.note-badge')) { const n = byId(item.noteItemId); if (n) { selectItem(n.id); Ed.start(n.id); } return; }
@@ -308,6 +326,7 @@ function startMove(e, picked, lead, onClick) {
     before = Ed.id ? null : snapshot();
     if (e.altKey && !Ed.id) { const c = cloneItems(withFrameContents(picked)); state.items.push(...c.items); lead = byId(c.map.get(lead.id)); state.selectedIds = new Set(picked.map(p => c.map.get(p.id))); renderAll(); items = c.items; }
     else items = (e.metaKey || e.ctrlKey ? picked : withFrameContents(picked)).filter(notLocked());
+    items.forEach(i => { if (i.type === 'line') ['fromId', 'toId'].forEach(k => { if (i[k] && !items.some(x => x.id === i[k])) delete i[k]; }); });   // pulled away from what it was joined to
     start = new Map(items.map(i => [i.id, { x: i.x, y: i.y }])); others = state.items.filter(i => !start.has(i.id) && itemElements.get(i.id).style.display !== 'none');
   };
   track(e, { edge: true, onMove: ev => {
@@ -322,10 +341,11 @@ function startMove(e, picked, lead, onClick) {
   }, onEnd: (ev, moved) => { clearGuides(); if (!moved) { if (onClick) onClick(); return; } if (before) pushUndo(before); items.forEach(i => { i.modifiedAt = Date.now(); }); renderAll(); scheduleSave(); } });
 }
 function startResize(e, item, dir) {
+  if (item.type === 'line') { dragLineEnd(e, item, dir); return; }
   const before = Ed.id ? null : snapshot(), o = { x: item.x, y: item.y, w: item.width, h: item.height }, w0 = screenToWorld(e.clientX, e.clientY), corner = dir.length === 2;
   const inside = item.type === 'frame' ? frameContents(item).map(i => ({ i, x: i.x, y: i.y, w: i.width, h: i.height })) : [];
   track(e, { onMove: ev => {
-    const w = screenToWorld(ev.clientX, ev.clientY), dx = w.x - w0.x, dy = w.y - w0.y, minW = item.type === 'text' ? 120 : 40, minH = item.type === 'text' ? 44 : 30;
+    const w = screenToWorld(ev.clientX, ev.clientY), dx = w.x - w0.x, dy = w.y - w0.y, minW = item.type === 'text' ? 120 : item.type === 'draw' ? 4 : 40, minH = item.type === 'text' ? 44 : item.type === 'draw' ? 4 : 30;
     let W = dir.includes('e') ? o.w + dx : dir.includes('w') ? o.w - dx : o.w, H = dir.includes('s') ? o.h + dy : dir.includes('n') ? o.h - dy : o.h;
     if (item.type === 'image' && corner && !ev.shiftKey) { const k = Math.max(W / o.w, H / o.h, minW / o.w); W = o.w * k; H = o.h * k; }
     W = Math.max(minW, W); H = Math.max(minH, H); item.width = W; 
@@ -336,7 +356,7 @@ function startResize(e, item, dir) {
   }, onEnd: (ev, moved) => { if (!moved) return; item.modifiedAt = Date.now(); if (before) pushUndo(before); renderAll(); scheduleSave(); } });
 }
 viewport.addEventListener('dblclick', (e) => {
-  if (tool === 'hand' || spaceDown || onScrollbar(e)) return; const el = e.target.closest('.item'), item = el && byId(el.dataset.id);
+  if (tool !== 'select' || spaceDown || onScrollbar(e) || e.target.closest('[contenteditable].shape-text')) return; const el = e.target.closest('.item'), item = el && byId(el.dataset.id);
   if (item && item.id === Ed.id && !e.target.classList.contains('handle')) return;      // normal word selection
   if (e.target.classList.contains('handle')) { if (item.type === 'text') { if (!Ed.id) pushUndo(); bestFit(item, el); renderAll(); scheduleSave(); } return; }
   if (item && !item.locked) {
@@ -347,6 +367,7 @@ viewport.addEventListener('dblclick', (e) => {
 });
 // Double-click or Enter on an item
 function openItem(item, viaKey = false) {
+  if (item.type === 'shape') { editShapeText(item.id); return; } if (isInk(item)) return;
   if (item.type === 'text') Ed.start(item.id); else if (item.type === 'frame') renameFrame(item.id); else if (item.type === 'file') openFileItem(item); else if (item.type === 'canvaslink') followCanvasLink(item);
   else if (viaKey) imageNote(item); else openMarks(item);
 }
@@ -380,7 +401,7 @@ window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventD
 /* ── Item operations ── */
 function cloneItems(items) {
   const map = new Map(items.map(i => [i.id, uid()]));
-  const out = items.map(i => { const c = clone(i); c.id = map.get(i.id); c.createdAt = c.modifiedAt = Date.now(); ['noteItemId', 'linkedImageId'].forEach(k => { if (c[k]) { if (map.has(c[k])) c[k] = map.get(c[k]); else delete c[k]; } }); return c; });
+  const out = items.map(i => { const c = clone(i); c.id = map.get(i.id); c.createdAt = c.modifiedAt = Date.now(); ['noteItemId', 'linkedImageId', 'fromId', 'toId'].forEach(k => { if (c[k]) { if (map.has(c[k])) c[k] = map.get(c[k]); else delete c[k]; } }); return c; });
   return { items: out, map };
 }
 function duplicateItems(picked) {
@@ -389,7 +410,7 @@ function duplicateItems(picked) {
 }
 function deleteItems(items, quiet) {
   if (!items.length) return; pushUndo(); const gone = new Set(items.map(i => i.id));
-  state.items = state.items.filter(i => !gone.has(i.id)); state.items.forEach(i => { if (gone.has(i.noteItemId)) delete i.noteItemId; if (gone.has(i.linkedImageId)) delete i.linkedImageId; });
+  state.items = state.items.filter(i => !gone.has(i.id)); state.items.forEach(i => { if (gone.has(i.noteItemId)) delete i.noteItemId; if (gone.has(i.linkedImageId)) delete i.linkedImageId; if (gone.has(i.fromId)) delete i.fromId; if (gone.has(i.toId)) delete i.toId; });
   state.selectedIds.clear(); renderAll(); scheduleSave(); if (!quiet) toast(`Deleted ${items.length === 1 ? '1 item' : items.length + ' items'} · ${prettyKey('Mod+Z')} to undo`);
 }
 function restack(front) { const s = new Set(editable()), a = state.items.filter(i => s.has(i)), r = state.items.filter(i => !s.has(i)); pushUndo(); state.items = front ? [...r, ...a] : [...a, ...r]; renderAll(); scheduleSave(); }
@@ -552,16 +573,16 @@ function canvasMenu(x, y) {
 }
 function itemMenu(x, y, item) {
   if (item.locked) { openMenu(x, y, [{ label: 'Unlock', run: () => setLocked([item], false) }, { cmd: 'unlockAll' }]); return; }
-  const s = editable(), n = s.length, many = n > 1, solo = many ? null : item, texts = s.filter(i => i.type === 'text'), colors = s.filter(i => i.type === 'text' || i.type === 'frame'); let sw = null;
+  const s = editable(), n = s.length, many = n > 1, solo = many ? null : item, texts = s.filter(i => i.type === 'text'), colors = s.filter(i => i.type === 'text' || i.type === 'frame' || i.type === 'shape'); let sw = null;
   if (colors.length) { sw = el_('div', 'swatch-row'); fillSwatches(sw, colors, closeMenu); }
   let cols = null; if (texts.length) { cols = el_('div', 'cols'); cols.appendChild(el_('span', '', 'Columns')); [1, 2, 3].forEach(k => { const b = el_('button', 'fmt-btn' + (texts.every(i => (i.cols || 1) === k) ? ' active' : ''), k); b.onclick = () => { closeMenu(); setColumns(texts, k); }; cols.appendChild(b); }); }
-  openMenu(x, y, [solo && solo.type === 'image' && { label: byId(solo.noteItemId) ? 'Open its note' : 'Write a note for this image', hint: keysOf('edit'), run: () => imageNote(solo) }, solo && solo.type === 'image' && { cmd: 'annotate', label: 'Draw on it…' }, solo && solo.type !== 'image' && { cmd: 'edit', label: { text: 'Edit', frame: 'Rename', file: 'Open', canvaslink: 'Follow link' }[solo.type] }, '-',
+  openMenu(x, y, [solo && solo.type === 'image' && { label: byId(solo.noteItemId) ? 'Open its note' : 'Write a note for this image', hint: keysOf('edit'), run: () => imageNote(solo) }, solo && solo.type === 'image' && { cmd: 'annotate', label: 'Draw on it…' }, solo && solo.type !== 'image' && !isInk(solo) && { cmd: 'edit', label: { text: 'Edit', frame: 'Rename', file: 'Open', canvaslink: 'Follow link', shape: 'Edit text' }[solo.type] }, '-',
     { cmd: 'cut' }, { cmd: 'copy' }, { cmd: 'duplicate' }, solo && { cmd: 'copyLink', label: 'Copy link' }, '-', { cmd: 'tags' }, { cmd: 'action', label: s.every(isActionItem) ? 'Remove action tag' : 'Mark as action' }, { cmd: 'followUp', label: s.every(i => hasTag(i, 'followup')) ? 'Remove follow-up' : 'Follow up' }, s.some(i => isActionItem(i) || hasTag(i, 'followup')) && { cmd: 'doneTag', label: s.every(isActionDone) ? 'Mark as open' : 'Mark as done' }, { cmd: 'due' }, { cmd: 'pin', label: s.every(i => i.pinned) ? 'Remove bookmark' : 'Bookmark' }, texts.length && { cmd: 'collapse', label: texts.every(i => i.collapsed) ? 'Expand' : 'Collapse' }, sw && { node: sw }, texts.length && '-', texts.length && { cmd: 'bestFit', label: 'Best fit for reading' }, cols && { node: cols }, '-',
     ...(many ? [['grid', 'Arrange in a grid'], ['row', 'Arrange in a row'], ['column', 'Stack in a column'], ['left', 'Align left edges'], ['top', 'Align top edges']].map(([k, label]) => ({ label, run: () => arrange(s, k) })) : []), many && { label: 'Scale together', run: () => enterScaleMode(s) }, many && '-',
     { cmd: 'frameSel', label: 'Put in a frame' }, { cmd: 'front' }, { cmd: 'back' }, { cmd: 'lock' }, { cmd: 'fitSel' }, texts.length && { label: 'Export as Markdown', run: () => exportMarkdown(texts) }, '-', { cmd: 'delete', danger: true }]);
 }
-$('add-menu-btn').onclick = () => buttonMenu($('add-menu-btn'), [{ cmd: 'note', label: 'Note' }, { cmd: 'image', label: 'Image…' }, { cmd: 'file', label: 'File…' }, { cmd: 'frame', label: 'Frame' }]);
-$('tidy-btn').onclick = () => buttonMenu($('tidy-btn'), [{ cmd: 'fitNotes', label: 'Fit notes to their text' }, { cmd: 'unlockAll' }, '-', { cmd: 'exportMd' }, { cmd: 'restore' }, '-', { cmd: 'clearAll', danger: true }]);
+$('add-menu-btn').onclick = () => buttonMenu($('add-menu-btn'), [{ cmd: 'note', label: 'Note' }, { cmd: 'image', label: 'Image…' }, { cmd: 'file', label: 'File…' }, { cmd: 'frame', label: 'Frame' }, '-', { cmd: 'rect', label: 'Rectangle' }, { cmd: 'ellipse', label: 'Ellipse' }, { cmd: 'diamond', label: 'Diamond' }, { cmd: 'cylinder', label: 'Cylinder' }, { cmd: 'arrow', label: 'Arrow' }, { cmd: 'pen', label: 'Pen' }, '-', { cmd: 'newTab' }]);
+$('tidy-btn').onclick = () => buttonMenu($('tidy-btn'), [{ cmd: 'fitNotes', label: 'Fit notes to their text' }, { cmd: 'unlockAll' }, '-', { cmd: 'exportMd' }, { cmd: 'restore' }, '-', boardId !== 'main' ? { cmd: 'clearBoard', danger: true } : { cmd: 'clearAll', danger: true }]);
 document.querySelectorAll('[data-cmd]').forEach(b => { const c = CMD[b.dataset.cmd]; b.setAttribute('aria-label', c.label); b.onclick = () => runCmd(b.dataset.cmd); });
 $('done-btn').onclick = () => Ed.finish();
 $('fmt-block').onchange = (e) => { const v = e.target.value; e.target.blur(); Ed.restore(); Ed.setBlock(v, false); };
@@ -582,9 +603,10 @@ async function openPalette() { closeOverlays(); $('palette').classList.add('visi
 function renderPalette() {
   const q = $('palette-input').value.trim().toLowerCase(), rank = (a) => a.filter(x => x.s > 0).sort((x, y) => y.s - x.s);
   const ws = rank([...recentProjects].filter(p => p.id !== currentProjectId).sort((a, b) => b.lastOpened - a.lastOpened).map((p, i) => ({ icon: '📁', t: p.name, hint: 'workspace', s: fuzzy(q, p.name) - i / 1000, run: () => { pushNavHistory(); openProject(p); } }))).slice(0, q ? 6 : 8);
+  const tb = rank(syncBoard().filter(b => b.id !== boardId).map(b => ({ icon: '▭', t: b.name, hint: 'tab', s: fuzzy(q, b.name + ' tab'), run: () => { pushNavHistory(); switchBoard(b.id); } })));
   const cm = rank(CMDS.filter(c => c.run && c.ctx !== 'edit' && !c.hidden && !c.native && c.id !== 'palette' && !(c.need && !editable().length)).map(c => ({ icon: isMac ? '⌘' : '›', t: c.label, hint: keysOf(c.id), s: fuzzy(q, c.label + ' ' + c.g), run: c.run }))).slice(0, q ? 6 : 40);
-  const nt = q ? rank((palRecords || []).map(r => ({ icon: r.type === 'daily' ? '🗓' : r.type === 'image' ? '🖼' : '📝', t: r.preview, hint: r.workspaceId === currentProjectId ? '' : r.workspaceName, s: fuzzy(q, r.preview + ' ' + r.tags) || fuzzy(q, r.content || '') / 2, run: () => openRecord(r) }))).slice(0, 12) : [];
-  palItems = [...ws, ...(q ? [...nt, ...cm] : cm)]; if (q) palItems.sort((a, b) => b.s - a.s); palIdx = 0; const list = $('palette-list'); list.innerHTML = ''; if (!palItems.length) list.appendChild(el_('div', 'bookmarks-empty', 'Nothing matches'));
+  const nt = q ? rank((palRecords || []).map(r => ({ icon: r.type === 'daily' ? '🗓' : r.type === 'image' ? '🖼' : '📝', t: r.preview, hint: r.workspaceId === currentProjectId ? r.boardName || '' : r.workspaceName, s: fuzzy(q, r.preview + ' ' + r.tags) || fuzzy(q, r.content || '') / 2, run: () => openRecord(r) }))).slice(0, 12) : [];
+  palItems = [...ws, ...tb, ...(q ? [...nt, ...cm] : cm)]; if (q) palItems.sort((a, b) => b.s - a.s); palIdx = 0; const list = $('palette-list'); list.innerHTML = ''; if (!palItems.length) list.appendChild(el_('div', 'bookmarks-empty', 'Nothing matches'));
   palItems.forEach((p, i) => { const row = el_('div', 'pal' + (i ? '' : ' active')); row.append(el_('span', '', p.icon), el_('span', 'pal-t', p.t), el_('span', 'pal-keys', p.hint)); row.onpointermove = () => palSet(i, false); row.onclick = () => palRun(i); list.appendChild(row); });
 }
 function palSet(i, scroll = true) { const c = $('palette-list').children; if (!palItems.length) return; c[palIdx].classList.remove('active'); palIdx = (i + palItems.length) % palItems.length; c[palIdx].classList.add('active'); if (scroll) c[palIdx].scrollIntoView({ block: 'nearest' }); }
@@ -596,7 +618,7 @@ function closeOverlays() { let any = closeMenu(); ['palette', 'sheet', 'lightbox
 /* ── Shortcut sheet & settings ── */
 const mouseTable = () => { const pan = opt('drag') === 'pan', zoom = opt('wheel') === 'zoom', M = isMac ? '⌘' : 'Ctrl', A = isMac ? '⌥' : 'Alt'; return [
   ['New note', 'Double-click empty space'], ['Edit note at that word', 'Double-click a note'], ['Select area', pan ? 'Shift + drag' : 'Drag empty space'], ['Add to / remove from selection', `Shift or ${M} + click`], ['Pan', (pan ? 'Drag empty space, ' : '') + 'Space + drag, middle or right drag'], ...(zoom ? [['Zoom', 'Scroll wheel or pinch']] : [['Pan', 'Two-finger scroll or wheel'], ['Pan sideways', 'Shift + wheel'], ['Zoom', `Pinch or ${M} + wheel`]]),
-  ['Menu', 'Right-click'], ['Duplicate', A + ' + drag'], ['Move in a straight line', 'Shift while dragging'], ['Move without snapping', M + ' while dragging'], ['Move a frame without its contents', M + ' + drag'], ['Resize image freely', 'Shift + drag corner'], ['Resize frame and its contents', A + ' + drag handle'], ['Fit note to its text', 'Double-click a handle'], ['Move note while writing', 'Drag its “Move” tab'], ['Scroll a long note', 'Scroll over it, or drag its scrollbar'], ['Back / forward', 'Side buttons'], ['Draw on an image', 'Double-click it'], ['Rename frame', 'Double-click its title'], ['Open link while writing', M + ' + click']]; };
+  ['Menu', 'Right-click'], ['Duplicate', A + ' + drag'], ['Move in a straight line', 'Shift while dragging'], ['Move without snapping', M + ' while dragging'], ['Move a frame without its contents', M + ' + drag'], ['Resize image freely', 'Shift + drag corner'], ['Resize frame and its contents', A + ' + drag handle'], ['Fit note to its text', 'Double-click a handle'], ['Move note while writing', 'Drag its “Move” tab'], ['Scroll a long note', 'Scroll over it, or drag its scrollbar'], ['Back / forward', 'Side buttons'], ['Draw on an image', 'Double-click it'], ['Write in a shape', 'Double-click it'], ['Connect two things', 'Arrow tool: drag from one to the other'], ['Arrow that stays free', M + ' while drawing it'], ['Rename a tab', 'Double-click it'], ['Rename frame', 'Double-click its title'], ['Open link while writing', M + ' + click']]; };
 const MOUSE_BASICS = 8;
 let customizing = false, recording = null;
 function comboFrom(e) {

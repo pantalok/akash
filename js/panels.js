@@ -46,6 +46,9 @@ function getItemPreview(item) {
   if (item.type === 'image') { const n = byId(item.noteItemId); return item.originalName || (n && 'Image: ' + getItemPreview(n)) || ((item.tags || []).length ? 'Image #' + item.tags.join(' #') : 'Image'); }
   if (item.type === 'frame') return item.title || 'Untitled frame';
   if (item.type === 'canvaslink') return (item.targetItemPreview || 'Link') + ' → ' + (item.targetWorkspaceName || '');
+  if (item.type === 'shape') return (item.text || '').trim().replace(/\s+/g, ' ').slice(0, 80) || SHAPE_NAMES[item.kind] || 'Shape';
+  if (item.type === 'line') return item.head === 'none' ? 'Line' : 'Arrow';
+  if (item.type === 'draw') return 'Pen stroke';
   return item.originalName || item.file || 'File';
 }
 
@@ -55,6 +58,7 @@ function getItemIcon(item) {
   if (item.type === 'frame') return '\u2B1C';
   if (item.type === 'file') return docIcon(item.originalName || item.file);
   if (item.type === 'canvaslink') return '\u{1F517}';
+  if (item.type === 'shape') return '\u25AD'; if (item.type === 'line') return '\u2197'; if (item.type === 'draw') return '\u270E';
   return '\u{1F4C4}';
 }
 
@@ -191,7 +195,7 @@ function renderFramesView(body, items) {
 function renderSidebar() {
   const body = $('sb-body');
   const stats = $('sb-stats');
-  const items = state.items;
+  const items = state.items.filter(i => !isInk(i));   // arrows and pen strokes are not listed
 
   // Stats
   const noteCount = items.filter(i => i.type === 'text').length;

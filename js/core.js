@@ -1,5 +1,5 @@
 /* Ak@sh · js/core.js
-   No build step: index.html loads css/app.css and the seven files in js/ in the order below (search for "── Name" to jump).
+   No build step: index.html loads css/app.css and the eight files in js/ in the order below (search for "── Name" to jump).
 
 
    Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
@@ -7,6 +7,7 @@
    Canvas        View: pan, zoom, drawing items · Bottom toolbar · Locks · Undo / redo
    Writing       Note editor · "/" block menu and "#" tag suggestions at the caret
    Input         Commands · Which keys are on · Tools and pointer · Item operations · Cut / copy / paste · Images and files · Marks on an image · Menus · Command palette · Shortcut sheet & settings
+   Board         Tabs of a workspace · Shapes, arrows and pen strokes · Drawing tools
    Sample        Example workspaces (the "See an example" button)
    Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
 
@@ -152,6 +153,13 @@ class FolderStorage {
 let metaDb = null, storage = null, recentProjects = [], currentProjectId = null, searchDb = null;
 const state = { items: [], selectedIds: new Set(), pan: { x: 0, y: 0 }, zoom: 1, searchQuery: '', dailyNotes: {} };
 let docExtra = {};                        // unknown top-level keys in canvas.json are preserved
+/* Tabs. boards[0] is the notes canvas; state.items, state.pan and state.zoom always belong to the tab on screen.
+   syncBoard() copies them back into its entry, so call it before reading `boards`. */
+let boards = [], boardId = 'main';
+const curBoard = () => boards.find(b => b.id === boardId) || boards[0];
+function syncBoard() { const b = curBoard(); if (b) { b.items = state.items; b.pan = state.pan; b.zoom = state.zoom; } return boards; }
+const docBoards = (doc) => (Array.isArray(doc.boards) ? doc.boards : []).filter(b => b && Array.isArray(b.items));
+const docItems = (doc) => [doc.items || [], ...docBoards(doc).map(b => b.items)].flat();
 const itemElements = new Map();
 const viewport = $('viewport'), world = $('world'), emptyState = $('empty-state');
 const hubUI = $('project-hub'), appUI = $('app-container');
@@ -163,7 +171,12 @@ const selectedItems = () => state.items.filter(i => state.selectedIds.has(i.id))
 
 /* ── Saving ── */
 let saveTimer = null, saveIsView = false, dirty = false, saveBlocked = false, lastSavedContent = '';
-const contentKey = () => JSON.stringify([state.items, state.dailyNotes]);
+const contentKey = () => JSON.stringify([syncBoard().map(b => [b.id, b.name, b.items]), state.dailyNotes]);
+// canvas.json: the first tab stays in items/pan/zoom, where v1 and older v2 look for it; the other tabs are listed under "boards"
+function docText() {
+  const [main, ...rest] = syncBoard(), slim = ({ id, name, items, pan, zoom }) => ({ id, name, items, pan, zoom });
+  return JSON.stringify({ ...docExtra, version: 2, items: main.items, pan: main.pan, zoom: main.zoom, dailyNotes: state.dailyNotes, ...(main.name !== 'Notes' ? { mainName: main.name } : {}), ...(rest.length ? { boards: rest.map(slim), board: boardId } : {}) }, null, 2);
+}
 function setSaveStatus(s, title = '') { const e = $('save-status'); e.textContent = { saved: '✓ saved', saving: 'saving…', error: '⚠ not saved' }[s] || ''; e.className = s === 'error' ? 'error' : ''; e.title = title; }
 function scheduleSave() { if (!storage) return; dirty = true; saveIsView = false; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
 // The view (pan, zoom) is saved too, but there is no hurry: scrolling around must not rewrite the file twice a second
@@ -173,7 +186,7 @@ async function saveNow() {
   if (!storage || saveBlocked) return false;
   Ed.sync();
   const st = storage, key = contentKey();
-  const text = JSON.stringify({ ...docExtra, version: 2, items: state.items, pan: state.pan, zoom: state.zoom, dailyNotes: state.dailyNotes }, null, 2);
+  const text = docText();
   setSaveStatus('saving');
   try {
     await st.saveCanvas(text);
@@ -199,7 +212,7 @@ async function resolveConflict() {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   try {
     if (choice === 'theirs') {
-      await Ed.finish(); await st.writeTo('backups', 'conflict-' + stamp + '.json', JSON.stringify({ items: state.items, dailyNotes: state.dailyNotes }, null, 2));
+      await Ed.finish(); await st.writeTo('backups', 'conflict-' + stamp + '.json', docText());
       saveBlocked = false; await bootCanvas(new FolderStorage(st.dir), proj);
     } else {
       const other = await st.readText(); if (other) await st.writeTo('backups', 'conflict-' + stamp + '.json', other);
@@ -263,7 +276,7 @@ async function bootCanvas(next, proj) {
   let doc;
   try { doc = await next.readDoc(); }
   catch (e) {
-    const backups = await next.listBackups();
+    const backups = (await next.listBackups()).filter(n => /^canvas-\d/.test(n));   // the daily copies, not conflict files or deleted tabs
     const choice = await dialog({ title: 'This canvas can’t be read', message: `canvas.json in “${next.dir.name}” is damaged or unreadable (${e.message}). Nothing has been changed.` + (backups.length ? ` The latest backup is ${backups[0]}.` : ''),
       buttons: backups.length ? [{ label: 'Leave it alone', value: null }, { label: 'Open latest backup', value: true, primary: true }] : [{ label: 'OK', value: null, primary: true }] });
     if (!choice) return false;
@@ -272,22 +285,24 @@ async function bootCanvas(next, proj) {
       doc = JSON.parse(await (await next.readFrom('backups', backups[0])).text());
     } catch (e2) { toast('That backup could not be opened either: ' + e2.message, 6000); return false; }
   }
-  await next.loadImages(doc.items);
+  await next.loadImages(docItems(doc));
   // Everything is loaded: swap over in one step so nothing from the old canvas can be saved into the new folder
   clearTimeout(saveTimer); saveTimer = null; dirty = false;
   Ed.discard(); closeOverlays();
   if (storage) storage.release();
   storage = next; currentProjectId = proj ? proj.id : null;
-  const { items, pan, zoom, dailyNotes, selectedIds, searchQuery, ...extra } = doc;
+  const { items, pan, zoom, dailyNotes, selectedIds, searchQuery, boards: more, board: active, mainName, ...extra } = doc;
   docExtra = extra;
-  state.items = items; state.pan = pan || { x: 0, y: 0 }; state.zoom = zoom || 1; state.dailyNotes = dailyNotes || {}; state.selectedIds.clear();
+  boards = [{ id: 'main', name: typeof mainName === 'string' && mainName ? mainName : 'Notes', items, pan, zoom }, ...docBoards(doc).filter(b => b.id !== 'main')].map(b => ({ id: String(b.id || uid()), name: String(b.name || 'Whiteboard'), items: b.items, pan: b.pan || { x: 0, y: 0 }, zoom: b.zoom || 1, undo: [], redo: [] }));
+  boardId = boards.some(b => b.id === active) ? active : 'main';
+  const cur = curBoard(); state.items = cur.items; state.pan = cur.pan; state.zoom = cur.zoom; state.dailyNotes = dailyNotes || {}; state.selectedIds.clear(); setTool('select');
   undoStack.length = 0; redoStack.length = 0; exitScaleMode();
   itemElements.forEach(e => e.remove()); itemElements.clear();
   lastSavedContent = contentKey();
   hubUI.classList.remove('visible'); appUI.style.display = 'block';
   $('workspace-name').textContent = next.dir.name; $('workspace-name').title = next.dir.name;
   document.title = 'Ak@sh — ' + next.dir.name; setSaveStatus('saved');
-  renderAll(); updateNavButtons(); keyFile = null; loadKeyFile(next);
+  renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next);
   next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
   indexCurrentWorkspace().then(reindexAll).catch(() => {});
   if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done')) setTimeout(startTour, 400);
@@ -300,12 +315,17 @@ async function restoreBackup() {
   openMenu(innerWidth / 2 - 130, 120, [{ header: 'Restore a backup' }, ...list.slice(0, 20).map(name => ({ label: name.replace(/\.json$/, ''), run: async () => {
     try {
       const doc = JSON.parse(await (await storage.readFrom('backups', name)).text());
-      const ok = await dialog({ title: 'Restore this backup?', message: `Replace what’s on the canvas with ${name} (${(doc.items || []).length} items)? You can undo this.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Restore', value: true, primary: true }] });
+      if (doc.tab && Array.isArray(doc.tab.items)) { await storage.loadImages(doc.tab.items.filter(i => !storage.getImageUrl(i.file))); addBoard({ ...doc.tab, id: boards.some(b => b.id === doc.tab.id) ? uid() : doc.tab.id }); toast('Tab “' + doc.tab.name + '” is back'); return; }   // a tab that was deleted
+      // Each tab is restored on its own, so it can be undone. Tabs deleted since the backup come back as well.
+      const src = boardId === 'main' ? doc : docBoards(doc).find(b => b.id === boardId), lost = docBoards(doc).filter(b => b.id !== 'main' && !boards.some(x => x.id === b.id));
+      if (!src && !lost.length) { toast('This tab is newer than that backup'); return; }
+      const ok = await dialog({ title: 'Restore this backup?', message: (src ? `Replace what’s on this tab with ${name} (${(src.items || []).length} items)? You can undo this.` : `This tab is newer than ${name}, so it stays as it is.`) + (lost.length ? ` Also brings back ${lost.length === 1 ? 'the deleted tab “' + lost[0].name + '”' : lost.length + ' deleted tabs'}.` : ''), buttons: [{ label: 'Cancel', value: null }, { label: 'Restore', value: true, primary: true }] });
       if (!ok) return;
-      pushUndo(); await storage.loadImages((doc.items || []).filter(i => !storage.getImageUrl(i.file)));
-      state.items = doc.items || []; state.selectedIds.clear();
-      if (doc.dailyNotes) state.dailyNotes = { ...doc.dailyNotes, ...state.dailyNotes };
-      renderAll(); scheduleSave(); toast('Backup restored');
+      await storage.loadImages(docItems(doc).filter(i => !storage.getImageUrl(i.file)));
+      if (src) { pushUndo(); state.items = src.items || []; state.selectedIds.clear(); }
+      lost.forEach(b => boards.push({ id: String(b.id), name: String(b.name || 'Whiteboard'), items: b.items, pan: b.pan || { x: 0, y: 0 }, zoom: b.zoom || 1, undo: [], redo: [] }));
+      if (boardId === 'main' && doc.dailyNotes) state.dailyNotes = { ...doc.dailyNotes, ...state.dailyNotes };
+      renderAll(); renderTabs(); scheduleSave(); toast('Backup restored');
     } catch (e) { toast('Could not read that backup: ' + e.message); }
   } }))]);
 }
@@ -332,9 +352,9 @@ function toggleCanvasSwitcher() {
 const navHistory = []; let navHistoryIndex = -1, navHistoryPaused = false;
 function pushNavHistory() {
   if (navHistoryPaused) return;
-  const entry = { projectId: currentProjectId, itemId: state.selectedIds.size === 1 ? [...state.selectedIds][0] : null, pan: { ...state.pan }, zoom: state.zoom };
+  const entry = { projectId: currentProjectId, boardId, itemId: state.selectedIds.size === 1 ? [...state.selectedIds][0] : null, pan: { ...state.pan }, zoom: state.zoom };
   const prev = navHistory[navHistoryIndex];
-  if (prev && prev.projectId === entry.projectId && prev.pan.x === entry.pan.x && prev.pan.y === entry.pan.y) return;
+  if (prev && prev.projectId === entry.projectId && prev.boardId === entry.boardId && prev.pan.x === entry.pan.x && prev.pan.y === entry.pan.y) return;
   navHistory.splice(navHistoryIndex + 1); navHistory.push(entry);
   if (navHistory.length > 100) navHistory.shift();
   navHistoryIndex = navHistory.length - 1; updateNavButtons();
@@ -345,6 +365,7 @@ async function navGo(step) {
   navHistoryIndex += step; navHistoryPaused = true;
   try {
     if (target.projectId && target.projectId !== currentProjectId) { const proj = recentProjects.find(p => p.id === target.projectId); if (!proj || !await openProject(proj)) return; }
+    if (target.boardId) switchBoard(target.boardId);
     state.pan = { ...target.pan }; state.zoom = target.zoom; selectItem(target.itemId && byId(target.itemId) ? target.itemId : null); applyTransform();
   } finally { navHistoryPaused = false; updateNavButtons(); }
 }

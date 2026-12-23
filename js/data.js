@@ -9,17 +9,22 @@ async function openSearchDb() {
   return searchDb;
 }
 function itemRecord(item) {
-  return { itemId: item.id, type: item.type, content: item.type === 'text' ? (item.content || '') : [item.title, item.originalName, item.targetItemPreview, ...(item.marks || []).map(m => m.text)].filter(Boolean).join('\n'),   // what is written on an image's marks is searchable too
+  return { itemId: item.id, type: item.type, content: item.type === 'text' ? (item.content || '') : [item.title, item.text, item.originalName, item.targetItemPreview, ...(item.marks || []).map(m => m.text)].filter(Boolean).join('\n'),   // what is written on an image's marks is searchable too
     tags: (item.tags || []).join(' '), tagList: item.tags || [], preview: getItemPreview(item), pinned: !!item.pinned, todos: noteTodos(item), asks: itemAsks(item), people: itemPeople(item), modifiedAt: item.modifiedAt || item.createdAt || 0 };
 }
-function buildRecords(proj, items, dailyNotes) {
+// Arrows, pen strokes and shapes without words have nothing to find, unless they carry a tag
+const findable = (i) => !!(i.tags || []).length || !(isInk(i) || (i.type === 'shape' && !(i.text || '').trim()));
+function buildRecords(proj, items, dailyNotes, board) {
+  items = items.filter(findable);
   const frames = items.filter(i => i.type === 'frame').sort((a, b) => a.width * a.height - b.width * b.height), frameOf = (i) => i.type === 'frame' ? '' : (frames.find(f => encloses(f, i)) || {}).title || '';
-  const out = items.map(i => ({ ...itemRecord(i), frame: frameOf(i), key: proj.id + ':' + i.id, workspaceId: proj.id, workspaceName: proj.name }));
+  const out = items.map(i => ({ ...itemRecord(i), frame: frameOf(i), key: proj.id + ':' + i.id, workspaceId: proj.id, workspaceName: proj.name, ...(board && board.id !== 'main' ? { boardId: board.id, boardName: board.name } : {}) }));
   Object.entries(dailyNotes || {}).forEach(([date, note]) => (note.entries || []).forEach(en => {
     if ((en.text || '').trim()) out.push({ key: proj.id + ':daily:' + en.id, workspaceId: proj.id, workspaceName: proj.name, itemId: 'daily:' + en.id, date, type: 'daily', content: en.text, tags: (en.tags || []).join(' '), tagList: en.tags || [], preview: date + ' ' + en.time + ' — ' + en.text.slice(0, 80), pinned: false, todos: [], asks: [], people: namesIn(en.text), modifiedAt: note.modifiedAt || 0 });
   }));
   return out;
 }
+// Every tab of a workspace. list = [{ id, name, items }], the notes canvas first
+const workspaceRecords = (proj, list, dailyNotes) => list.flatMap((b, n) => buildRecords(proj, b.items, n ? null : dailyNotes, b));
 const indexed = new Map();   // workspace id → Map(record key → its JSON), i.e. what this tab last wrote
 async function writeIndex(proj, records) {
   const db = await openSearchDb(), next = new Map(records.map(r => [r.key, JSON.stringify(r)])), had = indexed.get(proj.id);
@@ -37,12 +42,12 @@ let indexTimer = null;
 function scheduleIndex() { clearTimeout(indexTimer); indexTimer = setTimeout(() => indexCurrentWorkspace().catch(() => {}), 2500); }
 async function indexCurrentWorkspace() {
   const proj = recentProjects.find(p => p.id === currentProjectId); if (!proj) return;
-  await writeIndex(proj, buildRecords(proj, state.items, state.dailyNotes));
+  await writeIndex(proj, workspaceRecords(proj, syncBoard(), state.dailyNotes));
 }
 async function indexWorkspace(proj) {
   if (await proj.handle.queryPermission({ mode: 'read' }) !== 'granted') return false;
   const doc = await new FolderStorage(proj.handle).readDoc();
-  await writeIndex(proj, buildRecords(proj, doc.items, doc.dailyNotes)); return true;
+  await writeIndex(proj, workspaceRecords(proj, [{ id: 'main', items: doc.items }, ...docBoards(doc)], doc.dailyNotes)); return true;
 }
 async function reindexAll() { for (const p of recentProjects) if (p.id !== currentProjectId) { try { await indexWorkspace(p); } catch (e) { console.warn('Index failed:', p.name, e); } } }
 async function lockedWorkspaces() {
@@ -65,7 +70,7 @@ async function openRecord(r) {
   pushNavHistory();
   if (r.workspaceId !== currentProjectId) { const proj = recentProjects.find(p => p.id === r.workspaceId); if (!proj || !await openProject(proj)) return; }
   if (r.type === 'daily') { openDailyView(r.date); return; }
-  const item = byId(r.itemId); if (item) flyTo(item); else toast('That item no longer exists');
+  const item = findItem(r.itemId); if (item) flyTo(item); else toast('That item no longer exists');
 }
 
 /* ── Links between canvases ── */
@@ -81,7 +86,7 @@ async function followCanvasLink(item) {
   if (!proj) { toast(`Open the folder “${item.targetWorkspaceName || 'unknown'}” once on this computer to follow this link`, 5000); return; }
   pushNavHistory();
   if (proj.id !== currentProjectId && !await openProject(proj)) return;
-  const target = byId(item.targetItemId); if (target) flyTo(target); else toast('The linked item no longer exists');
+  const target = findItem(item.targetItemId); if (target) flyTo(target); else toast('The linked item no longer exists');
 }
 
 /* ── HTML / Markdown helpers ── */

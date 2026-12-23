@@ -276,8 +276,9 @@ const Ed = {
         this.changed(); return;
       }
     }
-    const items = this.id ? [this.item] : selectedItems().filter(i => i.type === 'text'); if (!items.length) return; if (!this.id) pushUndo();
-    items.forEach(i => { i[key] = val; i.modifiedAt = Date.now(); itemElements.get(i.id).style[key] = prop === 'font-size' ? val + 'px' : val; if (i.id !== this.id) fitNote(i); });
+    const items = this.id ? [this.item] : selectedItems().filter(i => i.type === 'text' || i.type === 'shape'); if (!items.length) return; if (!this.id) pushUndo();
+    items.forEach(i => { i[key] = val; i.modifiedAt = Date.now(); itemElements.get(i.id).style[key] = prop === 'font-size' ? val + 'px' : val; if (i.id !== this.id && i.type === 'text') fitNote(i); });
+    if (!this.id) { renderAll(); scheduleSave(); }
     if (this.id) this.changed(); else renderAll(); scheduleSave();
   },
   refresh() {   // reflect the caret's formatting in the toolbar

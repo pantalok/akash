@@ -46,7 +46,7 @@
   </div>
 
   <div class="empty-state" id="empty-state">
-    <h1>A blank pane.</h1><p>Double-click anywhere to write. Paste or drop images.<br>Right-click for more. Press <kbd>?</kbd> for shortcuts.</p>
+    <h1>A blank pane.</h1><p>Double-click anywhere to write. Paste or drop images.<br>Draw boxes and arrows with the tools on the left. Right-click for more. Press <kbd>?</kbd> for shortcuts.</p>
   </div>
 
   <div id="topbar">
@@ -64,6 +64,7 @@
       <div class="brand" id="brand-btn" title="Switch workspace">Ak@sh <sup>local</sup></div>
       <span class="workspace-name" id="workspace-name"></span><span id="save-status" role="status"></span>
     </div>
+    <div class="panel" id="tabs" role="tablist" aria-label="Tabs of this workspace"></div>
     <div class="panel" id="search-panel">
       <div id="search">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -127,6 +128,28 @@
     <div class="sb-body" id="sb-body"></div>
   </div>
 
+  <div class="panel" id="toolstrip" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    <button class="btn icon-btn active" data-cmd="select" data-tool="select"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5l8.5 4.6-3.7 1.2-1.2 3.7z"/></svg></button>
+    <button class="btn icon-btn" data-cmd="hand" data-tool="hand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8V3.6a1 1 0 012 0V7m0-3.9a1 1 0 012 0V7m0-3a1 1 0 012 0v5.2c0 2.6-1.6 4.3-4 4.3-1.8 0-2.7-.8-3.6-2.3L3 8.9c-.5-.9.7-1.7 1.4-.9l1.1 1.2"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn" data-cmd="note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M5 6.2h6M5 8.6h6M5 11h3.5"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn" data-cmd="rect" data-tool="rect"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1"/></svg></button>
+    <button class="btn icon-btn" data-cmd="ellipse" data-tool="ellipse"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="8" rx="6" ry="4.8"/></svg></button>
+    <button class="btn icon-btn" data-cmd="diamond" data-tool="diamond"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l6 6-6 6-6-6z"/></svg></button>
+    <button class="btn icon-btn" data-cmd="cylinder" data-tool="cylinder"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="4" rx="4.8" ry="1.9"/><path d="M3.2 4v8c0 1 2.1 1.9 4.8 1.9s4.8-.9 4.8-1.9V4"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn" data-cmd="arrow" data-tool="arrow"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3M7 3h6v6"/></svg></button>
+    <button class="btn icon-btn" data-cmd="straight" data-tool="straight"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg></button>
+    <button class="btn icon-btn" data-cmd="pen" data-tool="pen"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5l.7-3L10.6 3a1.3 1.3 0 011.9 0l.5.5a1.3 1.3 0 010 1.9L5.5 12.8z"/><path d="M9.5 4.2l2.3 2.3"/></svg></button>
+    <button class="btn icon-btn" data-cmd="eraser" data-tool="eraser"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 13.5L2.7 10a1 1 0 010-1.4l5.9-5.9a1 1 0 011.4 0l3.3 3.3a1 1 0 010 1.4l-6.1 6.1zM6 13.5h7.5M5.4 6l4.6 4.6"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn" data-cmd="frame" data-tool="frame"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 1.5v13M11.5 1.5v13M1.5 4.5h13M1.5 11.5h13"/></svg></button>
+    <div class="divider"></div>
+    <button class="btn icon-btn danger" data-cmd="clearBoard"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.2 4.5V3.2a.8.8 0 01.8-.8h2a.8.8 0 01.8.8v1.3M4.3 4.5l.6 8a1 1 0 001 .9h4.2a1 1 0 001-.9l.6-8M6.8 7.2v3.6M9.2 7.2v3.6"/></svg></button>
+    <button class="btn icon-btn" id="ink-now" title="Colour and width for drawing" aria-label="Colour and width for drawing"><span></span></button>
+  </div>
+
   <div id="context-toolbar">
     <div class="panel">
       <div id="tag-controls">
@@ -146,6 +169,14 @@
         <div class="divider"></div>
       </div>
       <div id="frame-controls"><div class="swatch-row" id="color-swatches"></div><div class="divider"></div></div>
+      <div id="draw-controls">
+        <div class="swatch-row" id="stroke-swatches"></div>
+        <select class="styled" id="stroke-width" title="Line width"><option value="1.5">Thin</option><option value="2.5">Medium</option><option value="4">Thick</option><option value="8">Marker</option></select>
+        <select class="styled" id="line-style" title="Line style"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select>
+        <select class="styled" id="line-ends" title="Arrowheads"><option value="end">Arrow</option><option value="both">Both ends</option><option value="none">No arrowhead</option></select>
+        <select class="styled" id="shape-kind" title="Shape"><option value="rect">Rectangle</option><option value="round">Rounded</option><option value="ellipse">Ellipse</option><option value="diamond">Diamond</option><option value="cylinder">Cylinder</option></select>
+        <div class="divider"></div>
+      </div>
       <button class="btn" id="done-btn" title="Finish editing (Esc)" style="display:none">Done</button>
       <span id="item-buttons" style="display:inline-flex">
         <button class="btn icon-btn" data-cmd="pin"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 1.5h8a.5.5 0 01.5.5v10.5a.5.5 0 01-.8.4L7 10l-3.7 2.9a.5.5 0 01-.8-.4V2a.5.5 0 01.5-.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
@@ -213,6 +244,7 @@
 <script src="js/canvas.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/input.js"></script>
+<script src="js/board.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/panels.js"></script>
 </body>

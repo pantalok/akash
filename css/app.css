@@ -485,3 +485,42 @@
   .lb-row input { flex: 1; min-width: 0; border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); } .lb-row input:focus { outline: none; border-color: var(--ink); }
   .lb-opts { display: flex; gap: 6px; margin: 6px 0 0 28px; } .lb-btn { border: 1px solid var(--line-strong); background: transparent; border-radius: 999px; padding: 2px 9px; font: 11px 'Inter Tight', system-ui, sans-serif; color: var(--ink-soft); cursor: pointer; } .lb-btn.on { background: var(--ink); border-color: var(--ink); color: var(--bg); } .lb-btn:disabled { opacity: .35; cursor: default; } .lb-x { border: none; background: none; color: var(--ink-faint); cursor: pointer; font-size: 16px; width: 24px; height: 26px; flex-shrink: 0; } .lb-x:hover { color: var(--accent); }
   #modal input { width: 100%; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; margin-bottom: 16px; color: var(--ink); background: var(--surface); }
+
+  /* Tabs of a workspace, in the top bar */
+  #tabs { max-width: min(46vw, 620px); overflow-x: auto; scrollbar-width: none; gap: 2px; } #tabs::-webkit-scrollbar { display: none; }
+  .tab { flex-shrink: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; background: transparent; border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+  .tab:hover { background: rgba(27,26,23,0.05); color: var(--ink); } .tab.active { background: var(--ink); color: var(--bg); font-weight: 500; } .tab.add { padding: 7px 11px; font-size: 16px; line-height: 1; color: var(--ink-faint); }
+  .tab:focus-visible, #toolstrip .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* Tool strip on the left edge */
+  #toolstrip { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 100; flex-direction: column; gap: 2px; padding: 5px; max-height: calc(100vh - 190px); overflow-y: auto; scrollbar-width: none; transition: left .22s ease; }
+  #toolstrip::-webkit-scrollbar { display: none; } body.sb-open #toolstrip { left: 318px; }
+  #toolstrip .btn { flex-shrink: 0; border: none; background: transparent; box-shadow: none; color: var(--ink-soft); } #toolstrip .btn:hover { background: rgba(27,26,23,0.06); color: var(--ink); }
+  #toolstrip .btn.active { background: var(--ink); color: var(--bg); } #toolstrip .divider { width: 20px; height: 1px; margin: 3px auto; }
+  #ink-now span { display: block; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong); }
+  @media (max-height: 640px) { #toolstrip { top: 84px; transform: none; max-height: calc(100vh - 170px); } }
+
+  /* Shapes, arrows and pen strokes */
+  .item.shape { cursor: grab; } .item.shape > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; stroke: currentColor; pointer-events: none; }
+  .item.shape > svg * { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; } .item.shape > svg .open { fill: none; }
+  .shape-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3; color: var(--ink); pointer-events: none; outline: none; overflow: hidden; }
+  .item.shape[data-kind="ellipse"] .shape-text, .item.shape[data-kind="diamond"] .shape-text { padding: 12% 16%; } .item.shape[data-kind="cylinder"] .shape-text { padding-top: 22%; }
+  .shape-text[contenteditable]:not([contenteditable="false"]) { pointer-events: auto; cursor: text; user-select: text; overflow: visible; min-width: 20px; }
+  .shape-text[contenteditable]:not([contenteditable="false"]):empty::before { content: "Type a label"; color: var(--ink-faint); font-style: italic; }
+  .item.line, .item.draw { pointer-events: none; box-shadow: none; }
+  .item.line > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; } .item.draw > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .item .ink { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; } .item.draw .ink, .item.draw .hit { vector-effect: non-scaling-stroke; }
+  .item .hit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; cursor: grab; } .item.locked .hit, .item.in-locked-frame .hit { pointer-events: none; }
+  .item .head { fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; pointer-events: none; }
+  .item.line.selected::before, .item.line.selected::after, .item.draw.selected::after { display: none; } .item.draw.selected::before { background: none; border-style: dashed; border-width: 1px; }
+  .item.line.selected .hit, .item.draw.selected .hit, .item.line.search-hit .hit { stroke: rgba(176, 52, 26, 0.2); }
+  .handle.a, .handle.b { margin: -11px 0 0 -11px; cursor: move; }
+  .item.join { outline: 2px solid #2F6FD0; outline-offset: 4px; border-radius: 6px; }
+  #viewport.draw .item .hit { cursor: crosshair; }
+  .pen-live { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; } .pen-live path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  #draw-controls { display: none; align-items: center; gap: 4px; }
+  .swatch.ring { background: var(--surface); border-width: 5px; border-style: solid; } .swatch.ring.active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
+  .menu .cols .fmt-btn.wide { font-size: 12px; }
+
+  .item.line .item-timestamp, .item.draw .item-timestamp { display: none; }
+  body:not(.on-whiteboard) #toolstrip [data-cmd="clearBoard"] { display: none; } #toolstrip .btn.danger:hover { background: var(--accent-soft); color: var(--accent); }

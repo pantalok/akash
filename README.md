@@ -60,6 +60,11 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 | Back / forward | Mouse side buttons |
 | Open an image large and draw on it | Double-click the image |
 | Rename frame | Double-click its title |
+| Write in a shape | Double-click it |
+| Connect two things | Arrow tool: drag from one to the other |
+| Arrow that stays free | Cmd/Ctrl while drawing it |
+| Square or circle, straight line | Shift while drawing |
+| Rename a tab | Double-click it |
 | Open link while writing | Cmd/Ctrl + click |
 | Menu | Right-click |
 
@@ -113,6 +118,15 @@ Press `?` and set **Shortcuts** to **All** to turn these on. Single letters work
 | Select tool | `V` | `select` |
 | Hand tool (drag to pan) | `H` | `hand` |
 | Draw a frame | `F` | `frame` |
+| Draw a rectangle | `R` | `rect` |
+| Draw an ellipse | `O` | `ellipse` |
+| Draw a diamond / a cylinder | none | `diamond` / `cylinder` |
+| Draw an arrow, or connect two things | `L` | `arrow` |
+| Draw a plain line | none | `straight` |
+| Pen (draw freely) | `B` | `pen` |
+| Eraser (shapes, pen strokes, lines and arrows) | `E` | `eraser` |
+| Next / previous tab | `Alt + ]` / `Alt + [` | `nextTab` / `prevTab` |
+| New whiteboard tab | none | `newTab` |
 | Bring to front | `]` | `front` |
 | Send to back | `[` | `back` |
 | Frame the selection | `Cmd/Ctrl + Alt + G` | `frameSel` |
@@ -183,6 +197,21 @@ To keep them in a file instead, choose **Save them as keys.json in this folder**
 | `---` then Enter | Divider |
 | `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` | Formatting |
 | `#word` | Tags the note. Tab completes an existing tag. |
+
+## Tabs and whiteboards
+
+A workspace can have several tabs. The first one, **Notes**, is the canvas you already have. Click **+** beside it in the top bar for a whiteboard: an empty canvas of its own, with its own view and its own undo history.
+
+- Double-click a tab to rename it. Right-click it to duplicate, move or delete it. A deleted tab is copied to `backups/` first; **Tidy → Restore a backup…** brings it back.
+- The strip on the left edge holds the tools, and they work on every tab: select, hand, note, rectangle, ellipse, diamond, cylinder, arrow, line, pen, eraser and frame.
+- **Shapes**: drag to draw, or click for a standard size, then type the label. Enter finishes, Shift + Enter starts a new line. Double-click a shape to change its label. A box drawn around other things goes underneath them.
+- **Arrows**: start or end the drag on a note, picture, file or shape and that end is joined to it, and follows it when it moves. Drag an end of a selected arrow to join it somewhere else. Hold Cmd/Ctrl to leave an end free.
+- **Pen** and **eraser** stay on until you press Esc. The eraser removes shapes, pen strokes, lines and arrows that are on top where you drag; notes, pictures and frames are left alone.
+- **Clear this whiteboard…** empties the whiteboard you are on, after asking. It is the bin at the foot of the tool strip, in the Tidy menu and in the tab's right-click menu, and only on whiteboard tabs: the Notes tab is never touched by it. Undo brings everything back.
+- Select anything drawn to change its line colour, width, dashes, arrowheads or shape in the bar. The dot at the foot of the tool strip sets the colour and width for what you draw next.
+- Copy and paste works between tabs. Search across workspaces, the command palette and links between canvases find things on every tab and switch to it. The outline, bookmarks and “Search this canvas” look at the tab you are on.
+
+All tabs are saved in the same `canvas.json`. Older copies of the app (v1, or v2 from before tabs) open the file and show the Notes tab; v2 keeps the other tabs when it saves, v1 drops them.
 
 ## Tag and format bar
 
@@ -281,7 +310,8 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `js/canvas.js` | Pan, zoom, drawing items, toolbar, locks, undo |
 | `js/editor.js` | The note editor |
 | `js/input.js` | Commands, keys, mouse, clipboard, files, image marks, menus |
+| `js/board.js` | Tabs, shapes, arrows, pen strokes and the drawing tools |
 | `js/sample.js` | The example workspaces behind "See an example" |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
-The seven scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
+The eight scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
