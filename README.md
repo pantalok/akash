@@ -223,13 +223,15 @@ For talking something through with one other person. Both of you see and edit th
 2. **Copy link** and send it to the other person, by text or chat. They open it in their browser; there is nothing to install and they need no folder.
 3. Their page shows a **reply code**. They send it back to you, you paste it in, and you are connected.
 
+On a phone, the page is paused while its owner is in another app, for instance to send you the reply code. So the connection is made when they are back on the whiteboard page: paste the code and wait, it connects by itself. The same goes for a pause in the middle of a session: your side says it is waiting, and carries on when they return. After five minutes of silence the session treats them as gone.
+
 Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
 
 - **It is not kept.** The shared whiteboard is never written to `canvas.json`, and its pictures stay in memory. When you end the session it is erased on both screens. If the other person closes their tab, their copy is gone; yours stays until you end the session, and **New invite** lets them back in. Closing your own tab ends it for both.
 - **Keep a copy** when you end the session, if you want it after all: the whiteboard becomes a normal tab in your workspace. The other person never keeps one.
 - **Who can get in:** only someone who has the link, and only one person. The link is single-use and goes stale after a few minutes; **New link** makes a fresh one. Anyone who can read the message you sent the link in could use it first, so send it the way you would send anything private.
 - **Other tabs are not shared.** Only the Shared whiteboard tab. Copy things into it to show them. Attached files and links to other canvases are not sent.
-- **When it won't connect:** the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
+- **When it won't connect:** first make sure the other person has the whiteboard page on screen. If it still does not connect after five minutes, a network is in the way: the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
 - If both of you change the same note or shape at the same moment, the later change wins. Undo also takes back what the other person did since your last step.
 - Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer.
 

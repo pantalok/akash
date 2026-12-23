@@ -16,6 +16,7 @@
    goes through sanitizeHtml when it is drawn, like everything else. */
 const SHARE_TYPES = new Set(['text', 'image', 'frame', 'shape', 'line', 'draw']);   // files and links to other canvases stay on the computer they are on
 const SAFE_FILE = /^[\w-][\w.-]{0,79}$/, SAFE_MIME = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
+const PATIENCE = 5 * 60000, BEAT = 4000;   // how long to wait for a browser that has gone quiet, and how often each side says "still here"
 const FRAME = 15000, MAX_MESSAGE = 40e6, MAX_ITEMS = 5000;
 const STUN = [{ urls: 'stun:stun.l.google.com:19302' }];
 
@@ -61,7 +62,7 @@ const Share = {
   state: 'off',          // off · inviting (codes are being exchanged) · connected · alone (host only: the other person left)
   role: null,            // host · guest
   board: null, pc: null, dc: null, code: '', link: '', error: '',
-  shadow: new Map(), order: '', blobs: new Map(), wanted: new Set(), out: [], parts: new Map(), seq: 0, timer: null, beat: null, lastSeen: 0, curAt: 0, curOn: false,
+  shadow: new Map(), order: '', blobs: new Map(), wanted: new Set(), out: [], parts: new Map(), seq: 0, timer: null, beat: null, giveUp: null, missed: 0, away: false, waiting: false, curAt: 0, curOn: false,
   get on() { return this.state !== 'off'; },
   holds() { return this.on && this.role === 'host' && !!this.board && boardId === this.board.id; },   // is the tab on screen the shared one (host)
   items() { return this.board && boardId === this.board.id ? state.items : this.board ? this.board.items : []; },
@@ -77,7 +78,9 @@ const Share = {
   },
   peer() {
     this.closePeer(); const pc = this.pc = new RTCPeerConnection({ iceServers: STUN });
-    pc.onconnectionstatechange = () => { if (pc === this.pc && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) this.lost(); };
+    // "failed" is not the end: a phone suspends the page while its owner is in another app, and the two browsers find each other again
+    // when it comes back. So the connection is kept, and patience runs out by the clock instead (see accept and the heartbeat).
+    pc.onconnectionstatechange = () => { if (pc === this.pc) this.panelIfOpen(); };
     return pc;
   },
   gathered(pc) { return new Promise(resolve => { if (pc.iceGatheringState === 'complete') return resolve(); const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); }, check = () => { if (pc.iceGatheringState === 'complete') done(); }; pc.addEventListener('icegatheringstatechange', check); setTimeout(done, 5000); }); },
@@ -92,7 +95,8 @@ const Share = {
   },
   async accept(text) {   // host: the reply code came back
     if (!this.pc) { await this.invite(); return; }
-    try { const d = await unpackSdp(text); if (d.type !== 'answer') throw new Error('that is an invite, not a reply. Paste the code the other person sent back'); await this.pc.setRemoteDescription(d); this.error = ''; this.waiting = true; }
+    try { const d = await unpackSdp(text); if (d.type !== 'answer') throw new Error('that is an invite, not a reply. Paste the code the other person sent back'); await this.pc.setRemoteDescription(d); this.error = ''; this.waiting = true; const pc = this.pc;
+      clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (pc !== this.pc || this.state !== 'inviting') return; this.error = 'Still not connected after ' + PATIENCE / 60000 + ' minutes. If the other person had the whiteboard page open the whole time, one of the two networks is blocking direct connections (some company, hotel and mobile networks do): try another network. Here is a new link to try again.'; this.invite(); }, PATIENCE); }
     catch (e) { this.error = 'That reply code didn’t work: ' + e.message; }
     this.panel(true);
   },
@@ -116,9 +120,10 @@ const Share = {
     dc.onclose = () => { if (dc === this.dc) this.lost(); };
   },
   connected() {
-    this.state = 'connected'; this.waiting = false; this.error = ''; this.lastSeen = Date.now(); this.out = []; this.parts.clear(); this.wanted.clear();
+    this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear();
     if (this.role === 'host') { this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.remember(); }
-    clearInterval(this.beat); this.beat = setInterval(() => { if (Date.now() - this.lastSeen > 15000) this.lost(); else this.send({ t: 'ping' }); }, 4000);
+    // Counted in beats, not by the clock: a page that was suspended has not missed anything it could have heard
+    clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
     this.panel(false); this.button(); renderTabs(); toast(this.role === 'host' ? 'Connected. You are both on the shared whiteboard.' : 'Connected. You can both draw and write here.', 3200);
   },
   remember() { this.shadow = new Map(this.items().filter(i => SHARE_TYPES.has(i.type)).map(i => [i.id, JSON.stringify(i)])); this.order = [...this.shadow.keys()].join(' '); },
@@ -136,7 +141,7 @@ const Share = {
     catch (e) { console.warn('Share: send failed', e); } finally { this.pumping = false; }
   },
   frame(buf) {
-    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) return; this.lastSeen = Date.now();
+    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) return; this.missed = 0; if (this.away) { this.away = false; this.button(); this.panel(false); toast('The other person is back.', 2000); }
     const v = new DataView(buf), id = v.getUint32(0), k = v.getUint32(4), n = v.getUint32(8), data = new Uint8Array(buf, 12); let bytes = data;
     if (n > 1) {
       if (n * FRAME > MAX_MESSAGE || k >= n) return; let p = this.parts.get(id); if (!p) { if (this.parts.size > 8) this.parts.clear(); p = { got: 0, list: new Array(n) }; this.parts.set(id, p); }
@@ -206,12 +211,11 @@ const Share = {
   lost() {
     if (this.state === 'off') return;
     if (this.role === 'guest') { this.ended(this.state === 'connected' ? 'The connection to the other person was lost.' : ''); return; }
-    const was = this.state, tried = this.waiting; this.closePeer();
-    if (was !== 'connected') { if (tried) { this.error = 'Could not connect. This happens when one of the two networks blocks direct connections (some company and mobile networks do), or when the link was a few minutes old. Send a new link, or try from another network.'; this.invite(); } return; }
+    const was = this.state; this.closePeer(); if (was !== 'connected') return;
     this.state = 'alone'; this.button(); this.cursor({}); renderTabs(); this.panel(true); toast('The other person is no longer connected. The whiteboard stays until you end the session.', 5000);
   },
   closePeer() {
-    clearInterval(this.beat); clearTimeout(this.timer); this.timer = null; const { pc, dc } = this; this.pc = this.dc = null; this.out = []; this.waiting = false;
+    clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.giveUp); this.timer = null; this.away = false; const { pc, dc } = this; this.pc = this.dc = null; this.out = []; this.waiting = false;
     try { if (dc) dc.close(); } catch (e) {} try { if (pc) pc.close(); } catch (e) {}
   },
   async end() {   // the button: ask, then close
@@ -245,14 +249,16 @@ const Share = {
   },
 
   /* The button and the panel under it */
-  button() { const b = $('share-btn'); b.classList.toggle('live', this.state === 'connected'); b.classList.toggle('pending', this.state === 'inviting' || this.state === 'alone'); b.firstChild.textContent = this.state === 'connected' ? 'Shared ' : 'Share '; },
+  panelIfOpen() { if (this.on && $('share-panel').classList.contains('visible')) this.panel(true); },
+  button() { const b = $('share-btn'); b.classList.toggle('live', this.state === 'connected' && !this.away); b.classList.toggle('pending', this.state === 'inviting' || this.state === 'alone' || this.away); b.firstChild.textContent = this.state === 'connected' ? 'Shared ' : 'Share '; },
   panel(show) {
     const p = $('share-panel'); this.button(); if (!show || !this.on) { p.classList.remove('visible'); return; }
     p.innerHTML = ''; const add = (tag, cls, text) => p.appendChild(el_(tag, cls, text)), host = this.role === 'host';
     const x = add('button', 'sp-close', '×'); x.title = 'Hide (the session goes on)'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => p.classList.remove('visible');
     const copyRow = (value, label) => { const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', label); f.readOnly = true; f.value = value; f.onfocus = () => f.select(); f.setAttribute('aria-label', label); b.onclick = async () => { try { await navigator.clipboard.writeText(value); toast('Copied. Paste it into a message.', 1800); } catch (e) { f.focus(); f.select(); toast('Select it and copy with ' + prettyKey('Mod+C')); } }; row.append(f, b); };
     const endBtn = (label) => { const b = add('button', 'btn sp-end', label); b.onclick = () => this.end(); };
-    if (this.state === 'connected') { add('h3', '', 'Connected'); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); endBtn(host ? 'End session' : 'Leave'); }
+    if (this.state === 'connected' && this.away) { add('h3', '', 'Waiting for the other person'); add('p', '', 'Their browser has gone quiet. On a phone that happens when they switch to another app or lock the screen. You are reconnected as soon as they are back on the whiteboard page. ' + (host ? 'Your whiteboard is still here.' : 'Keep this tab open.')); endBtn(host ? 'End session' : 'Leave'); }
+    else if (this.state === 'connected') { add('h3', '', 'Connected'); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); endBtn(host ? 'End session' : 'Leave'); }
     else if (host && this.state === 'alone') { add('h3', '', 'The other person left'); add('p', '', 'The whiteboard is still here. Send a new invite to let them back in, or end the session to erase it.'); const b = add('button', 'btn primary', 'New invite'); b.onclick = () => { this.error = ''; this.invite(); }; endBtn('End session'); }
     else if (host) {
       add('h3', '', 'Share this whiteboard').appendChild(el_('span', 'beta', 'beta'));
@@ -263,7 +269,7 @@ const Share = {
         add('p', 'sp-step', '2. They open it and send you back a reply code. Paste it here.');
         const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', 'Connect'); f.placeholder = 'Reply code'; f.setAttribute('aria-label', 'Reply code'); f.autocomplete = 'off'; f.spellcheck = false;
         const go = () => { if (f.value.trim()) this.accept(f.value); }; b.onclick = go; f.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }; f.onpaste = () => setTimeout(go, 0); row.append(f, b);
-        if (this.waiting) add('p', 'sp-note', 'Reply accepted. Connecting…');
+        if (this.waiting) { add('p', 'sp-wait', this.pc && this.pc.connectionState === 'failed' ? 'Reply accepted, but their browser is not answering yet. Ask them to go back to the whiteboard page and keep it on screen: a phone pauses the page while they are in another app. It connects by itself as soon as they are back.' : 'Reply accepted. Connecting…'); }
       }
       if (this.error) add('p', 'sp-error', this.error);
       add('p', 'sp-note', 'Beta: this is new. On some company, hotel and mobile networks the two browsers can’t reach each other.');
@@ -271,7 +277,7 @@ const Share = {
       const again = add('button', 'btn', 'New link'); again.onclick = () => { this.error = ''; this.invite(); }; endBtn('Cancel sharing');
     } else {
       add('h3', '', 'You are invited to a whiteboard');
-      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code'); add('p', 'sp-note', 'Waiting for them… Keep this tab open. Nothing from the session is stored in this browser.'); }
+      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code'); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
       else if (!this.error) add('p', '', 'Preparing your reply…');
       if (this.error) add('p', 'sp-error', this.error);
       endBtn('Cancel');

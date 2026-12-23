@@ -542,3 +542,4 @@
   #peer-cursor::before { content: ""; position: absolute; left: -10px; top: -10px; width: 9px; height: 9px; border-radius: 50%; background: #2F6FD0; box-shadow: 0 0 0 2px #fff; }
   body.guest #save-status { display: none; }
   .beta { font: 500 9px 'JetBrains Mono', monospace; font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
+  #share-panel .sp-wait { color: var(--ink); background: var(--bg-deep); border-radius: 8px; padding: 8px 10px; }
