@@ -340,3 +340,62 @@ function exampleFromLink() {
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
   openExample();
 }
+
+/* ── Demo whiteboard ──
+   "Add a demo whiteboard" in the share panel: something to look at and try together as soon as the other person joins.
+   All of it is made up. Only notes, a frame, shapes, lines and one pen stroke, so there is no picture to send. */
+function buildDemo(x, y) {
+  const at = Date.now(), id = () => 'demo-' + uid(), N = (md, o) => sampleNote(id(), md, at, o), hold = (width, height) => ({ width, height, tags: [], hold: true });
+  const ink = (type, o) => newInk(type, { id: id(), stroke: 'ink', sw: 2.5, ...o });
+  const flow = hold(540, 200), grid = hold(200, 200);
+  const hello = N(`
+## Hello!
+This whiteboard is on both our screens. Whatever one of us writes, draws or moves, the other sees straight away.
+It is saved nowhere, and it is gone when we end the session.`, { width: 320, bgColor: 'cream' });
+  const tryIt = N(`
+## Try it
+[ ] Tick this box
+[ ] Drag this note somewhere else
+[ ] Double-click empty space and write a note
+[ ] Draw something with the pen
+[ ] Say hello in the **Chat**: the button next to Share`, { width: 320 });
+  const plan = [N(`
+**Where?**
+- The lake
+- The climbing hall
+- Your idea here`, { width: 240, bgColor: 'sage' }), N(`
+**When?**
+[ ] Morning
+[ ] After lunch
+[ ] Whenever it stops raining`, { width: 240, bgColor: 'peach' }), N(`
+**Who brings what?**
+- Me: snacks
+- You: …`, { width: 240, bgColor: 'lavender' })];
+  const play = N('**Tic-tac-toe.** You are O. Pick the pen: your move.', { width: 200 });
+  sampleMeasure([hello, tryIt, ...plan, play]);
+  const items = sampleLayout({ row: [{ col: [hello, tryIt] }, { col: [
+    { frame: 'Plan a Saturday', color: 'sky', id: id(), at, in: { row: plan } },
+    { width: 1, height: 12, spacer: true },
+    { row: [flow, { col: [play, grid] }], gap: 60 },
+  ] }], gap: 48 }, x, y).filter(i => !i.hold);
+
+  // A small diagram: three shapes, joined arrows, and a pen stroke around the last one
+  const shape = (kind, text, dx, dy, w, h, o) => ink('shape', { kind, text, x: flow.x + dx, y: flow.y + dy, width: w, height: h, ...o });
+  const idea = shape('round', 'An idea', 0, 65, 130, 70, { bgColor: 'cream' }), ask = shape('diamond', 'Both like it?', 190, 40, 150, 120), go = shape('round', 'Do it', 400, 65, 120, 70, { bgColor: 'sage' });
+  const map = new Map([idea, ask, go].map(i => [i.id, i]));
+  const join = (a, b) => { const l = ink('line', { flip: 0, head: 'end', fromId: a.id, toId: b.id }), ca = centre(a), cb = centre(b); setLineEnds(l, ca.x, ca.y, cb.x, cb.y); syncLine(l, map); return l; };
+  const ring = []; for (let k = 0; k <= 26; k++) { const a = -2.2 + k * 0.262, r = 0.47 + 0.03 * Math.sin(k * 1.7) - k * 0.0012; ring.push(Math.round((0.5 + Math.cos(a) * r) * 1e4) / 1e4, Math.round((0.5 + Math.sin(a) * r) * 1e4) / 1e4); }
+  const loop = ink('draw', { x: go.x - 22, y: go.y - 20, width: go.width + 44, height: go.height + 40, pts: ring, stroke: 'green', sw: 2.5 });
+
+  // Tic-tac-toe: four lines and the first X
+  const bar = (x1, y1, x2, y2, o) => { const l = ink('line', { flip: 0, head: 'none', sw: 4, ...o }); setLineEnds(l, grid.x + x1, grid.y + y1, grid.x + x2, grid.y + y2); return l; };
+  const game = [bar(70, 10, 70, 190), bar(130, 10, 130, 190), bar(10, 70, 190, 70), bar(10, 130, 190, 130), bar(84, 84, 116, 116, { stroke: 'red' }), bar(116, 84, 84, 116, { stroke: 'red' })];
+  return [...items, idea, ask, go, join(idea, ask), join(ask, go), loop, ...game];
+}
+async function addDemoBoard() {   // host only, onto the shared whiteboard
+  if (!Share.on || Share.role !== 'host' || !Share.board) return;
+  if (boardId !== Share.board.id) switchBoard(Share.board.id);
+  Ed.finish(); await sampleFonts(); if (!Share.on || boardId !== Share.board.id) return;
+  const b = state.items.length ? bounds(state.items) : null, items = buildDemo(b ? b.l : 120, b ? b.b + 120 : 140);
+  pushUndo(); state.items.push(...items); renderAll(); scheduleSave(); zoomToSelection(items, 1); Share.panelIfOpen();
+}
