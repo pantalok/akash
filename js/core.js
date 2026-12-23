@@ -1,5 +1,5 @@
 /* Ak@sh · js/core.js
-   No build step: index.html loads css/app.css and the eight files in js/ in the order below (search for "── Name" to jump).
+   No build step: index.html loads css/app.css and the nine files in js/ in the order below (search for "── Name" to jump).
 
 
    Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
@@ -8,6 +8,7 @@
    Writing       Note editor · "/" block menu and "#" tag suggestions at the caret
    Input         Commands · Which keys are on · Tools and pointer · Item operations · Cut / copy / paste · Images and files · Marks on an image · Menus · Command palette · Shortcut sheet & settings
    Board         Tabs of a workspace · Shapes, arrows and pen strokes · Drawing tools
+   Share         Sharing a whiteboard with one other person
    Sample        Example workspaces (the "See an example" button)
    Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
 
@@ -132,7 +133,8 @@ class FolderStorage {
     const w = await fh.createWritable(); await w.write(blob); await w.close();
   }
   async readFrom(folder, name) { return (await (await this.dir.getDirectoryHandle(folder)).getFileHandle(name)).getFile(); }
-  async writeImage(name, blob) { await this.writeTo('images', name, blob); this.urlCache.set(name, URL.createObjectURL(blob)); }
+  async writeImage(name, blob) { if (Share.holds()) { Share.keep(name, blob, this); return; }   // a shared whiteboard leaves nothing on disk
+    await this.writeTo('images', name, blob); this.urlCache.set(name, URL.createObjectURL(blob)); }
   getImageUrl(name) { return this.urlCache.get(name); }
   async listBackups() {
     const out = [];
@@ -171,14 +173,14 @@ const selectedItems = () => state.items.filter(i => state.selectedIds.has(i.id))
 
 /* ── Saving ── */
 let saveTimer = null, saveIsView = false, dirty = false, saveBlocked = false, lastSavedContent = '';
-const contentKey = () => JSON.stringify([syncBoard().map(b => [b.id, b.name, b.items]), state.dailyNotes]);
+const contentKey = () => JSON.stringify([syncBoard().filter(b => !b.temp).map(b => [b.id, b.name, b.items]), state.dailyNotes]);
 // canvas.json: the first tab stays in items/pan/zoom, where v1 and older v2 look for it; the other tabs are listed under "boards"
 function docText() {
-  const [main, ...rest] = syncBoard(), slim = ({ id, name, items, pan, zoom }) => ({ id, name, items, pan, zoom });
-  return JSON.stringify({ ...docExtra, version: 2, items: main.items, pan: main.pan, zoom: main.zoom, dailyNotes: state.dailyNotes, ...(main.name !== 'Notes' ? { mainName: main.name } : {}), ...(rest.length ? { boards: rest.map(slim), board: boardId } : {}) }, null, 2);
+  const [main, ...rest] = syncBoard().filter(b => !b.temp || b.id === 'main'), slim = ({ id, name, items, pan, zoom }) => ({ id, name, items, pan, zoom });
+  return JSON.stringify({ ...docExtra, version: 2, items: main.items, pan: main.pan, zoom: main.zoom, dailyNotes: state.dailyNotes, ...(main.name !== 'Notes' ? { mainName: main.name } : {}), ...(rest.length ? { boards: rest.map(slim), board: curBoard().temp ? 'main' : boardId } : {}) }, null, 2);
 }
 function setSaveStatus(s, title = '') { const e = $('save-status'); e.textContent = { saved: '✓ saved', saving: 'saving…', error: '⚠ not saved' }[s] || ''; e.className = s === 'error' ? 'error' : ''; e.title = title; }
-function scheduleSave() { if (!storage) return; dirty = true; saveIsView = false; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
+function scheduleSave() { Share.changed(); if (!storage) return; dirty = true; saveIsView = false; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
 // The view (pan, zoom) is saved too, but there is no hurry: scrolling around must not rewrite the file twice a second
 function scheduleViewSave() { if (!storage) return; dirty = true; if (saveTimer && !saveIsView) return; saveIsView = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 4000); }
 async function saveNow() {
@@ -287,6 +289,7 @@ async function bootCanvas(next, proj) {
   }
   await next.loadImages(docItems(doc));
   // Everything is loaded: swap over in one step so nothing from the old canvas can be saved into the new folder
+  Share.reset();   // a shared session ends with the workspace it was started in
   clearTimeout(saveTimer); saveTimer = null; dirty = false;
   Ed.discard(); closeOverlays();
   if (storage) storage.release();
@@ -305,7 +308,7 @@ async function bootCanvas(next, proj) {
   renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next);
   next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
   indexCurrentWorkspace().then(reindexAll).catch(() => {});
-  if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done')) setTimeout(startTour, 400);
+  if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done') && !(next instanceof MemoryStorage)) setTimeout(startTour, 400);
   return true;
 }
 async function restoreBackup() {

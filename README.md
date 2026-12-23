@@ -1,6 +1,6 @@
 # Ak@sh
 
-A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page's security policy blocks it from sending data anywhere; the only outside request is for Google Fonts.
+A private canvas for notes, images, to-dos and files. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page contacts no site except Google Fonts. Only when you choose **Share** does anything leave your computer: one whiteboard, sent directly to the one person you invite.
 
 ## See it first
 
@@ -213,6 +213,26 @@ A workspace can have several tabs. The first one, **Notes**, is the canvas you a
 
 All tabs are saved in the same `canvas.json`. Older copies of the app (v1, or v2 from before tabs) open the file and show the Notes tab; v2 keeps the other tabs when it saves, v1 drops them.
 
+## Sharing a whiteboard (beta)
+
+Sharing is new and marked **beta** in the app: it has been tried between two computers that could reach each other directly, not yet across many kinds of network. The tag `v2.4` is the app as it was before sharing was added.
+
+For talking something through with one other person. Both of you see and edit the same whiteboard, live, and it is gone when the session ends.
+
+1. Open a workspace and click **Share**. A new tab, **Shared whiteboard**, opens, with an invite link.
+2. **Copy link** and send it to the other person, by text or chat. They open it in their browser; there is nothing to install and they need no folder.
+3. Their page shows a **reply code**. They send it back to you, you paste it in, and you are connected.
+
+Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
+
+- **It is not kept.** The shared whiteboard is never written to `canvas.json`, and its pictures stay in memory. When you end the session it is erased on both screens. If the other person closes their tab, their copy is gone; yours stays until you end the session, and **New invite** lets them back in. Closing your own tab ends it for both.
+- **Keep a copy** when you end the session, if you want it after all: the whiteboard becomes a normal tab in your workspace. The other person never keeps one.
+- **Who can get in:** only someone who has the link, and only one person. The link is single-use and goes stale after a few minutes; **New link** makes a fresh one. Anyone who can read the message you sent the link in could use it first, so send it the way you would send anything private.
+- **Other tabs are not shared.** Only the Shared whiteboard tab. Copy things into it to show them. Attached files and links to other canvases are not sent.
+- **When it won't connect:** the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
+- If both of you change the same note or shape at the same moment, the later change wins. Undo also takes back what the other person did since your last step.
+- Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer.
+
 ## Tag and format bar
 
 Selecting a note shows a bar for tags, fonts and colors. If the Mac Dock or the Windows taskbar covers it, click the up/down arrow at its right end to move it to the top, or press `?` and set **Tag and format bar** to **Top**. The choice is remembered in this browser.
@@ -287,7 +307,9 @@ After a browser restart Chrome may forget access to other folders. Search then s
 
 ## Privacy and safety
 
-- Notes, images and files stay in the folder you picked. The page's security policy blocks it from contacting any site; the one exception is Google Fonts, which supplies the typefaces.
+- Notes, images and files stay in the folder you picked. The page's security policy blocks it from loading from or posting to any site; the one exception is Google Fonts, which supplies the typefaces.
+- **Share** is the only thing that sends content out, and only while a session you started is on. The shared whiteboard goes straight to the other person's browser, encrypted; it does not pass through a server. To let the two browsers find each other, each asks a public address-lookup (STUN) server run by Google for its own internet address: that server sees the two IP addresses and nothing of the whiteboard. Your other tabs, notes and files are never sent.
+- What arrives from the other person in a shared session is checked and cleaned in the same way as a pasted note.
 - Text you paste, or a `canvas.json` you got from somewhere else, is cleaned before it is shown: scripts, forms, embedded pages, remote images and layout tricks are removed.
 - Attached files: PDFs, plain text and common images open in a new tab. Anything else, such as a saved web page or an SVG, is downloaded instead of opened, because opened from here it would run as part of this app and could read your folders.
 - Undo history keeps up to 100 steps, fewer on very large canvases so it stays within about 100 MB of memory.
@@ -311,7 +333,8 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `js/editor.js` | The note editor |
 | `js/input.js` | Commands, keys, mouse, clipboard, files, image marks, menus |
 | `js/board.js` | Tabs, shapes, arrows, pen strokes and the drawing tools |
+| `js/share.js` | Sharing a whiteboard with one other person |
 | `js/sample.js` | The example workspaces behind "See an example" |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
-The eight scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.
+The nine scripts are plain scripts loaded in that order, and they share their top-level names. After an update, the browser may keep old copies of some files for about ten minutes; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new ones at once.

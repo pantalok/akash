@@ -42,7 +42,7 @@ let indexTimer = null;
 function scheduleIndex() { clearTimeout(indexTimer); indexTimer = setTimeout(() => indexCurrentWorkspace().catch(() => {}), 2500); }
 async function indexCurrentWorkspace() {
   const proj = recentProjects.find(p => p.id === currentProjectId); if (!proj) return;
-  await writeIndex(proj, workspaceRecords(proj, syncBoard(), state.dailyNotes));
+  await writeIndex(proj, workspaceRecords(proj, syncBoard().filter(b => !b.temp), state.dailyNotes));
 }
 async function indexWorkspace(proj) {
   if (await proj.handle.queryPermission({ mode: 'read' }) !== 'granted') return false;

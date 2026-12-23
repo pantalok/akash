@@ -9,7 +9,7 @@ const newBoard = (o) => ({ id: 'b_' + uid(), name: 'Whiteboard', items: [], pan:
 function renderTabs() {
   const box = $('tabs'); box.innerHTML = '';
   syncBoard().forEach(b => {
-    const t = el_('button', 'tab' + (b.id === boardId ? ' active' : ''), b.name); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', b.id === boardId); t.title = b.name + ' · double-click to rename, right-click for more';
+    const t = el_('button', 'tab' + (b.id === boardId ? ' active' : '') + (b.temp && Share.on ? ' shared' : ''), b.name); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', b.id === boardId); t.title = b.name + ' · double-click to rename, right-click for more';
     t.onclick = (e) => { if (e.detail > 1) { renameBoard(b); return; } if (b.id !== boardId) { pushNavHistory(); switchBoard(b.id); } };
     t.oncontextmenu = (e) => { e.preventDefault(); tabMenu(e.clientX, e.clientY, b); };
     box.appendChild(t);
@@ -42,10 +42,12 @@ async function renameBoard(b) {
 function duplicateBoard(b) {
   syncBoard(); const map = new Map(b.items.map(i => [i.id, uid()]));
   const items = clone(b.items).map(c => { c.id = map.get(c.id); ['noteItemId', 'linkedImageId', 'fromId', 'toId'].forEach(k => { if (c[k]) { if (map.has(c[k])) c[k] = map.get(c[k]); else delete c[k]; } }); return c; });
+  if (b.temp && Share.holds()) Share.persistImages(b);   // the copy is a normal tab, so its pictures go into the folder
   addBoard({ name: b.name + ' copy', items, pan: { ...b.pan }, zoom: b.zoom });
 }
 function moveBoard(b, d) { const i = boards.indexOf(b), j = i + d; if (i < 1 || j < 1 || j >= boards.length) return; boards.splice(i, 1); boards.splice(j, 0, b); renderTabs(); scheduleSave(); }
 async function deleteBoard(b) {
+  if (b.temp && Share.on) { Share.end(); return; }
   syncBoard(); const n = b.items.length, st = storage;
   if (n && !await dialog({ title: 'Delete the tab “' + b.name + '”?', message: `It has ${n === 1 ? '1 item' : n + ' items'}. A copy goes into the backups folder; “Restore a backup…” in the Tidy menu brings it back.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, primary: true }] })) return;
   if (st !== storage || !boards.includes(b) || b.id === 'main') return;
@@ -63,7 +65,7 @@ async function clearBoard() {
 }
 function tabMenu(x, y, b) {
   const i = boards.indexOf(b);
-  openMenu(x, y, [{ label: 'Rename…', run: () => renameBoard(b) }, { label: 'Duplicate', run: () => duplicateBoard(b) }, '-', i > 1 && { label: 'Move left', run: () => moveBoard(b, -1) }, i > 0 && i < boards.length - 1 && { label: 'Move right', run: () => moveBoard(b, 1) }, '-', { cmd: 'newTab' }, b.id !== 'main' && { label: 'Clear…', run: () => { switchBoard(b.id); clearBoard(); } }, b.id !== 'main' && { label: 'Delete tab…', danger: true, run: () => deleteBoard(b) }]);
+  openMenu(x, y, [{ label: 'Rename…', run: () => renameBoard(b) }, { label: 'Duplicate', run: () => duplicateBoard(b) }, '-', i > 1 && { label: 'Move left', run: () => moveBoard(b, -1) }, i > 0 && i < boards.length - 1 && { label: 'Move right', run: () => moveBoard(b, 1) }, '-', { cmd: 'newTab' }, b.id !== 'main' && { label: 'Clear…', run: () => { switchBoard(b.id); clearBoard(); } }, b.id !== 'main' && { label: b.temp && Share.on ? 'End shared session…' : 'Delete tab…', danger: true, run: () => deleteBoard(b) }]);
 }
 // An item on any tab: switches to its tab first
 function findItem(id) { const b = syncBoard().find(b => b.items.some(i => i.id === id)); if (!b) return null; if (b.id !== boardId) switchBoard(b.id); return byId(id); }
@@ -132,7 +134,7 @@ function strokePath(p) {   // a smooth line through the points, in a 1000 × 100
 function drawInk(el, item) {
   const svg = el.querySelector(':scope > svg'), w = item.sw || 2.5; svg.style.color = strokeColor(item);
   if (item.type === 'shape') {
-    const kind = SHAPE_SVG[item.kind] ? item.kind : 'rect';
+    const kind = Object.hasOwn(SHAPE_SVG, item.kind) ? item.kind : 'rect';
     if (el._kind !== kind) { el._kind = kind; svg.innerHTML = SHAPE_SVG[kind]; const box = kind === 'diamond' || kind === 'cylinder'; if (box) { svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none'); } else { svg.removeAttribute('viewBox'); svg.removeAttribute('preserveAspectRatio'); } el.dataset.kind = kind; }
     const c = NOTE_COLORS.find(c => c.id === (item.bgColor || null)); svg.style.fill = c && c.color || 'var(--surface)'; svg.style.strokeWidth = w; svg.style.strokeDasharray = dashOf(item);
     const t = el.querySelector('.shape-text'); if (!t.isContentEditable) t.textContent = item.text || '';

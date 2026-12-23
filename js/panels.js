@@ -1105,4 +1105,4 @@ window.addEventListener('resize', () => {
   }
 });
 
-init().then(exampleFromLink);
+init().then(exampleFromLink).then(joinFromLink);

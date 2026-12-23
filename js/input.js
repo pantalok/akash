@@ -78,6 +78,7 @@ const CMDS = [
   { id: 'fitNotes', g: 'File', label: 'Tidy: fit notes to their text', run: () => { const t = selectedItems().filter(i => i.type === 'text'), all = t.length ? t : state.items.filter(i => i.type === 'text'); pushUndo(); all.forEach(i => { if (i.layout === 'auto') return bestFit(i); delete i.manualH; fitNote(i); if (i.height > readArea().h) bestFit(i); }); renderAll(); scheduleSave(); toast('Fitted ' + all.length + ' notes'); } },
   { id: 'clearAll', g: 'File', label: 'Clear the canvas…', run: async () => { if (!state.items.length) return; if (await dialog({ title: 'Clear the canvas?', message: `Removes all ${state.items.length} items. You can undo this until you close the tab.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, primary: true }] })) { pushUndo(); state.items = []; state.selectedIds.clear(); renderAll(); scheduleSave(); } } },
   { id: 'clearBoard', g: 'File', label: 'Clear this whiteboard…', run: () => clearBoard() },
+  { id: 'share', g: 'File', label: 'Share a whiteboard with someone… (beta)', run: () => Share.open() },
   { id: 'tour', g: 'File', label: 'Take the tour', run: () => startTour() },
 
   { id: 'finish', g: 'Writing', label: 'Finish editing', keys: ['Escape'], ctx: 'edit', run: () => Ed.finish() },

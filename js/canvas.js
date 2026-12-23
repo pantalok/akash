@@ -182,7 +182,7 @@ function place(el, item) {
   if (item.type === 'line') placeLine(el, item);
 }
 // Move/resize without re-rendering every note
-function placeItems(items) { [...items, ...syncLines(items)].forEach(i => { const el = itemElements.get(i.id); if (el) place(el, i); }); drawLinks(); scheduleMinimap(); }
+function placeItems(items) { [...items, ...syncLines(items)].forEach(i => { const el = itemElements.get(i.id); if (el) place(el, i); }); drawLinks(); scheduleMinimap(); Share.changed(); }
 function badge(el, cls, on, make) { let b = el.querySelector(':scope > .' + cls); if (!on) { if (b) b.remove(); return null; } if (!b) { b = el_('div', cls); if (make) make(b); el.appendChild(b); } return b; }
 function updateItemElement(el, item) {
   place(el, item);
