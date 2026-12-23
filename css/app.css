@@ -543,3 +543,5 @@
   body.guest #save-status { display: none; }
   .beta { font: 500 9px 'JetBrains Mono', monospace; font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
   #share-panel .sp-wait { color: var(--ink); background: var(--bg-deep); border-radius: 8px; padding: 8px 10px; }
+  .sp-debug-btn { display: block; margin-top: 10px; border: none; background: none; padding: 2px 0; font: 11px 'JetBrains Mono', monospace; color: var(--ink-faint); text-decoration: underline; cursor: pointer; } .sp-debug-btn:hover { color: var(--ink); }
+  .sp-debug { display: block; width: 100%; height: 120px; margin-top: 8px; font: 10.5px 'JetBrains Mono', monospace; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px; background: var(--bg); color: var(--ink); }

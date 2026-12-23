@@ -19,6 +19,11 @@ const SAFE_FILE = /^[\w-][\w.-]{0,79}$/, SAFE_MIME = /^image\/(png|jpeg|gif|webp
 const PATIENCE = 5 * 60000, BEAT = 4000;   // how long to wait for a browser that has gone quiet, and how often each side says "still here"
 const FRAME = 15000, MAX_MESSAGE = 40e6, MAX_ITEMS = 5000;
 const STUN = [{ urls: 'stun:stun.l.google.com:19302' }];
+const SHARE_BUILD = ((document.currentScript && document.currentScript.src) || '').split('?v=')[1] || 'local';
+// For the debug report: what kind of address, never the address itself
+const addrKind = (a) => !a ? 'hidden' : /\.local$/.test(a) ? 'hidden (mdns)' : a.includes(':') ? (/^f[cd]/i.test(a) ? 'ipv6 private' : /^fe80/i.test(a) ? 'ipv6 link-local' : 'ipv6 public') : /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) ? 'ipv4 home/office network' : /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a) ? 'ipv4 carrier or VPN range (100.64/10)' : /^169\.254\./.test(a) ? 'ipv4 link-local' : 'ipv4 public';
+const sdpCandidates = (sdp) => (String(sdp || '').match(/^a=candidate:.*$/gm) || []).map(l => { const p = l.split(' '), typ = (/ typ (\w+)/.exec(l) || [])[1]; return `${typ}/${(p[2] || '').toLowerCase()} ${addrKind(p[4])}`; });
+const tally = (list) => { const m = new Map(); list.forEach(x => m.set(x, (m.get(x) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? n + '× ' : '') + k).join('; ') || 'none'; };
 
 // A workspace that lives only in this tab's memory: what the person who joins gets
 class MemoryStorage {
@@ -64,6 +69,25 @@ const Share = {
   board: null, pc: null, dc: null, code: '', link: '', error: '',
   shadow: new Map(), order: '', blobs: new Map(), wanted: new Set(), out: [], parts: new Map(), seq: 0, timer: null, beat: null, giveUp: null, missed: 0, away: false, waiting: false, curAt: 0, curOn: false,
   get on() { return this.state !== 'off'; },
+  /* A short diary of the connection, for the "Copy debug info" button. It holds states and kinds of address: no addresses, no codes, nothing from the whiteboard. */
+  log: [], t0: Date.now(),
+  note(text) { this.log.push(Math.round((Date.now() - this.t0) / 1000) + 's ' + text); if (this.log.length > 120) this.log.splice(20, 1); },
+  async debugText() {
+    const pc = this.pc, out = ['Ak@sh share debug', 'build ' + SHARE_BUILD + ' · ' + new Date().toISOString(), 'browser: ' + navigator.userAgent, `page: ${location.protocol}//${location.host} · visible=${document.visibilityState} · online=${navigator.onLine}` + (navigator.connection && navigator.connection.type ? ' · network=' + navigator.connection.type : ''),
+      `role=${this.role} state=${this.state} waiting=${!!this.waiting} away=${this.away} missed=${this.missed} error=${this.error ? 'yes' : 'no'}`];
+    if (!pc) out.push('connection: none');
+    else {
+      out.push(`connection=${pc.connectionState} ice=${pc.iceConnectionState} gathering=${pc.iceGatheringState} signaling=${pc.signalingState} channel=${this.dc ? this.dc.readyState : 'none'}`);
+      out.push('my addresses: ' + tally(sdpCandidates(pc.localDescription && pc.localDescription.sdp))); out.push('their addresses: ' + (pc.remoteDescription ? tally(sdpCandidates(pc.remoteDescription.sdp)) : 'not known yet'));
+      try { const st = await pc.getStats(), pairs = []; st.forEach(r => { if (r.type !== 'candidate-pair') return; const l = st.get(r.localCandidateId) || {}, m = st.get(r.remoteCandidateId) || {}; pairs.push(`${r.state}${r.nominated ? ' (in use)' : ''}: ${l.candidateType}/${l.protocol} ${addrKind(l.address || l.ip)} -> ${m.candidateType}/${m.protocol} ${addrKind(m.address || m.ip)}` + (r.requestsSent != null ? ` sent=${r.requestsSent} answered=${r.responsesReceived} heard=${r.requestsReceived}` : '')); }); out.push('routes tried: ' + (pairs.length ? '' : 'none')); pairs.slice(0, 40).forEach(p => out.push('  ' + p)); } catch (e) { out.push('routes: ' + e.message); }
+    }
+    out.push('diary:'); this.log.forEach(l => out.push('  ' + l)); if (this.lastTry) out.push('', '--- the attempt that was given up, as it stood then ---', this.lastTry); return out.join('\n');
+  },
+  async copyDebug() {
+    const text = await this.debugText();
+    try { await navigator.clipboard.writeText(text); toast('Debug info copied. It has no addresses and nothing from the whiteboard.', 3200); }
+    catch (e) { const p = $('share-panel'); let t = p.querySelector('textarea'); if (!t) { t = document.createElement('textarea'); t.className = 'sp-debug'; t.readOnly = true; p.appendChild(t); } t.value = text; t.focus(); t.select(); toast('Select all of it and copy'); }
+  },
   holds() { return this.on && this.role === 'host' && !!this.board && boardId === this.board.id; },   // is the tab on screen the shared one (host)
   items() { return this.board && boardId === this.board.id ? state.items : this.board ? this.board.items : []; },
   keep(name, blob, st = storage) { this.blobs.set(name, blob); const old = st.urlCache.get(name); if (old) URL.revokeObjectURL(old); st.urlCache.set(name, URL.createObjectURL(blob)); },
@@ -80,24 +104,28 @@ const Share = {
     this.closePeer(); const pc = this.pc = new RTCPeerConnection({ iceServers: STUN });
     // "failed" is not the end: a phone suspends the page while its owner is in another app, and the two browsers find each other again
     // when it comes back. So the connection is kept, and patience runs out by the clock instead (see accept and the heartbeat).
-    pc.onconnectionstatechange = () => { if (pc === this.pc) this.panelIfOpen(); };
+    pc.onconnectionstatechange = () => { this.note('connection=' + pc.connectionState); if (pc === this.pc) this.panelIfOpen(); };
+    pc.oniceconnectionstatechange = () => this.note('ice=' + pc.iceConnectionState); pc.onicegatheringstatechange = () => this.note('gathering=' + pc.iceGatheringState); pc.onsignalingstatechange = () => this.note('signaling=' + pc.signalingState);
+    pc.onicecandidate = (e) => this.note(e.candidate ? 'found my address: ' + e.candidate.type + '/' + e.candidate.protocol + ' ' + addrKind(e.candidate.address) : 'address search finished');
+    pc.onicecandidateerror = (e) => this.note(`address lookup problem ${e.errorCode} ${String(e.errorText || '').slice(0, 60)} (${String(e.url || '').split(':')[0]})`);
     return pc;
   },
   gathered(pc) { return new Promise(resolve => { if (pc.iceGatheringState === 'complete') return resolve(); const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); }, check = () => { if (pc.iceGatheringState === 'complete') done(); }; pc.addEventListener('icegatheringstatechange', check); setTimeout(done, 5000); }); },
   async invite() {   // host: a fresh invite link (the old one stops working)
-    const why = this.error; this.state = 'inviting'; this.code = this.link = ''; this.error = why; this.panel(true);
+    this.note('host: new invite'); const why = this.error; this.state = 'inviting'; this.code = this.link = ''; this.error = why; this.panel(true);
     try {
       const pc = this.peer(); this.wire(pc.createDataChannel('akash', { ordered: true }));
       await pc.setLocalDescription(await pc.createOffer()); await this.gathered(pc); if (pc !== this.pc) return;
-      this.code = await packSdp(pc.localDescription); this.link = location.href.split('#')[0] + '#join=' + this.code;
+      this.code = await packSdp(pc.localDescription); this.note('invite ready, ' + this.code.length + ' characters'); this.link = location.href.split('#')[0] + '#join=' + this.code;
     } catch (e) { this.error = 'Could not prepare an invite: ' + e.message; }
     this.panel(true);
   },
   async accept(text) {   // host: the reply code came back
     if (!this.pc) { await this.invite(); return; }
+    this.note('reply pasted, ' + String(text).trim().length + ' characters');
     try { const d = await unpackSdp(text); if (d.type !== 'answer') throw new Error('that is an invite, not a reply. Paste the code the other person sent back'); await this.pc.setRemoteDescription(d); this.error = ''; this.waiting = true; const pc = this.pc;
-      clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (pc !== this.pc || this.state !== 'inviting') return; this.error = 'Still not connected after ' + PATIENCE / 60000 + ' minutes. If the other person had the whiteboard page open the whole time, one of the two networks is blocking direct connections (some company, hotel and mobile networks do): try another network. Here is a new link to try again.'; this.invite(); }, PATIENCE); }
-    catch (e) { this.error = 'That reply code didn’t work: ' + e.message; }
+      clearTimeout(this.giveUp); this.giveUp = setTimeout(async () => { if (pc !== this.pc || this.state !== 'inviting') return; this.note('gave up waiting'); this.lastTry = ''; this.lastTry = await this.debugText().catch(() => ''); this.error = 'Still not connected after ' + PATIENCE / 60000 + ' minutes. If the other person had the whiteboard page open the whole time, one of the two networks is blocking direct connections (some company, hotel and mobile networks do): try another network. Here is a new link to try again.'; this.invite(); }, PATIENCE); }
+    catch (e) { this.note('reply refused: ' + e.message); this.error = 'That reply code didn’t work: ' + e.message; }
     this.panel(true);
   },
   async join(code) {   // guest: opened an invite link
@@ -105,12 +133,12 @@ const Share = {
     let offer; try { offer = await unpackSdp(code); if (offer.type !== 'offer') throw new Error('wrong kind of code'); } catch (e) { await dialog({ title: 'This invite can’t be read', message: 'The link is incomplete or was changed on the way. Ask for it again.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     if (!await bootCanvas(new MemoryStorage('Shared whiteboard'), null)) return;
     this.role = 'guest'; this.board = boards[0]; this.board.name = 'Shared whiteboard'; this.board.temp = true; renderTabs();
-    this.state = 'inviting'; this.code = this.error = ''; document.body.classList.add('guest'); this.panel(true);
+    this.note('guest: opened an invite'); this.state = 'inviting'; this.code = this.error = ''; document.body.classList.add('guest'); this.panel(true);
     try {
       const pc = this.peer(); pc.ondatachannel = (e) => this.wire(e.channel);
       await pc.setRemoteDescription(offer); await pc.setLocalDescription(await pc.createAnswer()); await this.gathered(pc); if (pc !== this.pc) return;
-      this.code = await packSdp(pc.localDescription);
-    } catch (e) { this.error = 'This invite no longer works. Ask for a new one. (' + e.message + ')'; }
+      this.code = await packSdp(pc.localDescription); this.note('reply ready, ' + this.code.length + ' characters');
+    } catch (e) { this.note('could not answer: ' + e.message); this.error = 'This invite no longer works. Ask for a new one. (' + e.message + ')'; }
     this.panel(true);
   },
   wire(dc) {
@@ -120,10 +148,10 @@ const Share = {
     dc.onclose = () => { if (dc === this.dc) this.lost(); };
   },
   connected() {
-    this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear();
+    this.note('CONNECTED'); this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear();
     if (this.role === 'host') { this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.remember(); }
     // Counted in beats, not by the clock: a page that was suspended has not missed anything it could have heard
-    clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
+    clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.note('other side quiet'); this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
     this.panel(false); this.button(); renderTabs(); toast(this.role === 'host' ? 'Connected. You are both on the shared whiteboard.' : 'Connected. You can both draw and write here.', 3200);
   },
   remember() { this.shadow = new Map(this.items().filter(i => SHARE_TYPES.has(i.type)).map(i => [i.id, JSON.stringify(i)])); this.order = [...this.shadow.keys()].join(' '); },
@@ -141,7 +169,7 @@ const Share = {
     catch (e) { console.warn('Share: send failed', e); } finally { this.pumping = false; }
   },
   frame(buf) {
-    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) return; this.missed = 0; if (this.away) { this.away = false; this.button(); this.panel(false); toast('The other person is back.', 2000); }
+    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) return; this.missed = 0; if (this.away) { this.note('other side back'); this.away = false; this.button(); this.panel(false); toast('The other person is back.', 2000); }
     const v = new DataView(buf), id = v.getUint32(0), k = v.getUint32(4), n = v.getUint32(8), data = new Uint8Array(buf, 12); let bytes = data;
     if (n > 1) {
       if (n * FRAME > MAX_MESSAGE || k >= n) return; let p = this.parts.get(id); if (!p) { if (this.parts.size > 8) this.parts.clear(); p = { got: 0, list: new Array(n) }; this.parts.set(id, p); }
@@ -157,7 +185,7 @@ const Share = {
     else if (m.t === 'cur') this.cursor(m);
     else if (m.t === 'want') this.sendImage(m.file);
     else if (m.t === 'img') this.gotImage(m);
-    else if (m.t === 'bye') this.ended('The other person ended the session.');
+    else if (m.t === 'bye') { this.note('other side said goodbye'); this.ended('The other person ended the session.'); }
   },
 
   /* Changes, out and in */
@@ -209,7 +237,7 @@ const Share = {
 
   /* Ending */
   lost() {
-    if (this.state === 'off') return;
+    if (this.state === 'off') return; this.note('lost (was ' + this.state + ')');
     if (this.role === 'guest') { this.ended(this.state === 'connected' ? 'The connection to the other person was lost.' : ''); return; }
     const was = this.state; this.closePeer(); if (was !== 'connected') return;
     this.state = 'alone'; this.button(); this.cursor({}); renderTabs(); this.panel(true); toast('The other person is no longer connected. The whiteboard stays until you end the session.', 5000);
@@ -282,6 +310,7 @@ const Share = {
       if (this.error) add('p', 'sp-error', this.error);
       endBtn('Cancel');
     }
+    const dbg = add('button', 'sp-debug-btn', 'Copy debug info'); dbg.title = 'A short technical report to paste when sharing does not work. No addresses, no codes, nothing from the whiteboard.'; dbg.onclick = () => this.copyDebug();
     const r = $('share-btn').getBoundingClientRect(); p.classList.add('visible'); p.style.top = (r.bottom + 10) + 'px'; p.style.left = clamp(r.right - p.offsetWidth, 8, innerWidth - p.offsetWidth - 8) + 'px';
   }
 };
