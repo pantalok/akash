@@ -48,7 +48,11 @@ const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 // The connection details a browser offers (or answers with), squeezed into text that fits in a message
 async function packSdp(d) {
-  const small = shrinkSdp(d); if (small) return (d.type === 'offer' ? 'O' : 'A') + b64u(small);
+  const small = shrinkSdp(d);
+  if (small) {   // some message apps leave a "-" or "_" at the very end out of the link they make: spare bytes at the end are ignored when the code is read, so add them until it ends in a letter or digit
+    let bytes = small, code = b64u(bytes); while (/[-_]$/.test(code)) { bytes = Uint8Array.from([...bytes, 0]); code = b64u(bytes); }
+    return (d.type === 'offer' ? 'O' : 'A') + code;
+  }
   return (d.type === 'offer' ? 'o' : 'a') + b64u(await pipe(new TextEncoder().encode(d.sdp), new CompressionStream('deflate-raw')));
 }
 async function unpackSdp(text) {
@@ -233,7 +237,8 @@ const Share = {
     try {
       const pc = this.peer(); this.wire(pc.createDataChannel('akash', { ordered: true }));
       await pc.setLocalDescription(await pc.createOffer()); await this.gathered(pc); if (pc !== this.pc) return;
-      this.code = await packSdp(pc.localDescription); this.note('invite ready, ' + this.code.length + ' characters'); this.link = location.href.split('#')[0] + '#join=' + this.code;
+      this.code = await packSdp(pc.localDescription); this.note('invite ready, ' + this.code.length + ' characters'); const u = new URL(location.href); u.hash = ''; u.search = ''; if (SHARE_BUILD !== 'local') u.searchParams.set('v', SHARE_BUILD);   // the marker makes the other browser fetch today's page, not a copy it kept from an earlier visit
+      this.link = u.href + '#join=' + this.code;
     } catch (e) { this.error = 'Could not prepare an invite: ' + e.message; }
     this.panel(true);
   },
@@ -247,7 +252,7 @@ const Share = {
   },
   async join(code) {   // guest: opened an invite link
     if (!window.RTCPeerConnection || !window.CompressionStream) { await dialog({ title: 'This browser can’t join', message: 'Open the link in a current Chrome, Edge, Firefox or Safari.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
-    let offer; try { offer = await unpackSdp(code); if (offer.type !== 'offer') throw new Error('wrong kind of code'); } catch (e) { await dialog({ title: 'This invite can’t be read', message: 'The link is incomplete or was changed on the way. Ask for it again.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
+    let offer; try { offer = await unpackSdp(code); if (offer.type !== 'offer') throw new Error('wrong kind of code'); } catch (e) { await dialog({ title: 'This invite can’t be read', message: (/not a code from/.test(e.message) ? 'This page is an older copy of the app than the one that made the invite. Close this tab, open the link again, and reload the page if it still says this.' : 'The link is incomplete or was changed on the way. Ask for it again, or copy the whole link by hand if the message app cut it short.') + ` (${e.message}; ${String(code).length} characters; page ${SHARE_BUILD})`, buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     if (!await bootCanvas(new MemoryStorage('Shared whiteboard'), null)) return;
     this.role = 'guest'; this.board = boards[0]; this.board.name = 'Shared whiteboard'; this.board.temp = true; renderTabs();
     this.note('guest: opened an invite'); this.state = 'inviting'; this.code = this.error = ''; document.body.classList.add('guest'); this.phone();
