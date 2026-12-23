@@ -215,7 +215,7 @@ const Share = {
   /* Chat, voice and screen. They use the connection that is already there: chat lines are ordinary messages, and sound and picture are
      added to the same encrypted link between the two browsers. To add them the browsers have to agree on a few more details; those
      now travel over the connection itself (t: 'sdp' and 'ice'), so nobody has to pass a code along again. Nothing is recorded or kept. */
-  chat: [], unread: 0, mic: null, screen: null, senders: {}, peerAv: { mic: false, screen: false }, remote: {}, making: false, viewHidden: false, needTap: false,
+  chat: [], unread: 0, mic: null, screen: null, senders: {}, peerAv: { mic: false, screen: false }, allow: { mic: false, screen: false }, asking: null, remote: {}, making: false, viewHidden: false, needTap: false,
   async negotiate(pc) {   // this browser wants to add sound or picture
     if (pc !== this.pc || this.state !== 'connected') return;
     try { this.making = true; await pc.setLocalDescription(); if (pc !== this.pc) return; this.note('media: sent ' + pc.localDescription.type); this.send({ t: 'sdp', d: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } }); }
@@ -244,7 +244,7 @@ const Share = {
     catch (e) { this.note('mic refused: ' + e.name); toast(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'The microphone is blocked for this page. Allow it in the browser’s site settings, then try again.' : 'No microphone could be opened.', 5000); return; }
     if (this.state !== 'connected' || this.mic) { s.getTracks().forEach(t => t.stop()); return; }
     s.getTracks()[0].onended = () => { if (this.mic === s) this.carry('mic', null); };
-    await this.carry('mic', s); this.hear(); toast('Your microphone is on. ' + this.peerLabel() + ' can hear you.', 2600);
+    await this.carry('mic', s); this.hear(); toast('Your microphone is on. ' + this.peerLabel() + ' hears you once they accept.', 3000);
   },
   async toggleScreen() {
     if (!this.ready()) return; if (this.screen) { await this.carry('screen', null); toast('You stopped showing your screen.', 2200); return; }
@@ -253,25 +253,37 @@ const Share = {
     catch (e) { this.note('screen refused: ' + e.name); if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('The screen could not be shown.', 4000); return; }
     if (this.state !== 'connected' || this.screen) { s.getTracks().forEach(t => t.stop()); return; }
     const t = s.getTracks()[0]; try { t.contentHint = 'detail'; } catch (e) {} t.onended = () => { if (this.screen === s) this.carry('screen', null); };   // the browser's own "Stop sharing" button
-    await this.carry('screen', s); toast(this.peerLabel() + ' can see what you picked. Click the screen button again to stop.', 3600);
+    await this.carry('screen', s); toast(this.peerLabel() + ' is asked whether to look. Click the screen button again to stop.', 3600);
   },
   gotTrack(e) { const kind = e.track.kind === 'audio' ? 'audio' : 'video'; this.remote[kind] = e.track; this.note('media: receiving ' + kind); this.showMedia(); },
   hear() { const a = $('peer-audio'); if (!a.srcObject) return; a.play().then(() => { if (this.needTap) { this.needTap = false; this.bar(); } }, () => { if (this.peerAv.mic && !this.needTap) { this.needTap = true; this.bar(); } }); },
   showMedia() {
     const a = $('peer-audio'), v = $('screen-video'), view = $('screen-view'), set = (el, track) => { if (track ? !(el.srcObject && el.srcObject.getTracks()[0] === track) : el.srcObject) el.srcObject = track ? new MediaStream([track]) : null; };
-    set(a, this.state === 'connected' ? this.remote.audio : null); if (a.srcObject) this.hear(); else this.needTap = false;
-    const on = this.state === 'connected' && this.peerAv.screen && !!this.remote.video; set(v, on ? this.remote.video : null); if (on) v.play().catch(() => {}); else { this.viewHidden = false; if (document.fullscreenElement === v) document.exitFullscreen().catch(() => {}); }
+    set(a, this.state === 'connected' && this.peerAv.mic && this.allow.mic ? this.remote.audio : null); if (a.srcObject) this.hear(); else this.needTap = false;
+    const on = this.state === 'connected' && this.peerAv.screen && this.allow.screen && !!this.remote.video; set(v, on ? this.remote.video : null); if (on) v.play().catch(() => {}); else { this.viewHidden = false; if (document.fullscreenElement === v) document.exitFullscreen().catch(() => {}); }
     view.classList.toggle('visible', on && !this.viewHidden); $('screen-title').textContent = this.peerLabel() + '’s screen'; this.bar();
   },
+  /* Nothing from the other person's microphone or screen is played or shown until this side says yes. The microphone is asked about
+     once per connection; a screen is asked about every time, because each time it can be showing something else. */
   gotAv(m) {
     const was = this.peerAv; this.peerAv = { mic: m.mic === true, screen: m.screen === true }; const who = this.peerLabel();
-    if (this.peerAv.mic && !was.mic) toast(who + ' turned on their microphone.' + (this.mic ? '' : ' Click the microphone to talk back.'), 4200);
-    if (this.peerAv.screen && !was.screen) { this.viewHidden = false; toast(who + ' is showing their screen.', 3000); } if (!this.peerAv.screen && was.screen) toast(who + ' stopped showing their screen.', 2400);
+    if (!this.peerAv.screen) { this.allow.screen = false; if (was.screen) toast(who + ' stopped showing their screen.', 2400); }
+    if (this.peerAv.mic && !was.mic && !this.allow.mic) this.askMedia('mic'); if (this.peerAv.screen && !was.screen) this.askMedia('screen');
     this.showMedia();
   },
+  askMedia(kind) {   // one question at a time
+    this.asking = (this.asking || Promise.resolve()).then(async () => {
+      if (this.state !== 'connected' || !this.peerAv[kind] || this.allow[kind]) return; const who = this.peerLabel(), pc = this.pc;
+      const yes = await dialog(kind === 'mic' ? { title: who + ' wants to talk', message: 'They turned on their microphone. Nothing is played until you say so. To talk back, turn on your own microphone afterwards.', buttons: [{ label: 'Not now', value: null }, { label: 'Listen', value: true, primary: true }] }
+        : { title: who + ' wants to show you their screen', message: 'It opens in a panel over the whiteboard. Nothing is shown until you say so, and you can hide it at any time.', buttons: [{ label: 'Not now', value: null }, { label: 'Show', value: true, primary: true }] });
+      if (pc !== this.pc || this.state !== 'connected') return; if (yes === true && this.peerAv[kind]) { this.allow[kind] = true; if (kind === 'screen') this.viewHidden = false; this.note('allowed their ' + kind); } else this.note('their ' + kind + ' not allowed for now');
+      this.showMedia();
+    }).catch(() => {});
+  },
+  allowOffered() { for (const k of ['mic', 'screen']) if (this.peerAv[k] && !this.allow[k]) { this.allow[k] = true; this.note('allowed their ' + k); } this.viewHidden = false; this.showMedia(); },
   stopMedia() {   // everything off, on this side
     for (const k of ['mic', 'screen']) { if (this[k]) this[k].getTracks().forEach(t => { t.onended = null; t.stop(); }); this[k] = null; }
-    this.senders = {}; this.remote = {}; this.peerAv = { mic: false, screen: false }; this.making = false; this.showMedia();
+    this.senders = {}; this.remote = {}; this.peerAv = { mic: false, screen: false }; this.allow = { mic: false, screen: false }; this.making = false; this.showMedia();
   },
   // Chat
   toggleChat(show) {
@@ -291,13 +303,12 @@ const Share = {
   chatLine(text) { if (this.chat.length || this.role === 'host') { this.chat.push({ sys: true, text, at: Date.now() }); if ($('chat-panel').classList.contains('visible')) this.drawChat(); } },
   drawChat() {
     const box = $('chat-list'), who = this.peerLabel(); box.innerHTML = ''; $('chat-title').textContent = 'Chat with ' + who; let last = null;
-    if (!this.chat.some(m => !m.sys)) box.appendChild(el_('div', 'cm-empty', 'Messages are only between the two of you and are gone when the session ends. Links and code are fine: Shift+Enter makes a new line.'));
+    if (!this.chat.some(m => !m.sys)) box.appendChild(el_('div', 'cm-empty', 'Messages are only between the two of you and are gone when the session ends. They are plain text: web addresses can be read and copied, not clicked. Shift+Enter makes a new line.'));
     for (const m of this.chat) {
       if (m.sys) { box.appendChild(el_('div', 'cm-sys', m.text)); last = null; continue; }
       if (last !== m.mine) box.appendChild(el_('div', 'cm-who' + (m.mine ? ' mine' : ''), m.mine ? 'You' : who)); last = m.mine;
       const b = el_('div', 'cm' + (m.mine ? ' mine' : '')); b.title = new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      m.text.split(/(https?:\/\/[^\s<>"'`]+)/).forEach((part, k) => { if (!part) return; if (k % 2) { const tail = (/[.,;:!?)\]]+$/.exec(part) || [''])[0], url = part.slice(0, part.length - tail.length), a = el_('a', '', url); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; b.append(a, tail); } else b.append(part); });
-      box.appendChild(b);
+      b.textContent = m.text; box.appendChild(b);   // always plain text: an address in a message is not a link
     }
     box.scrollTop = box.scrollHeight;
   },
@@ -307,9 +318,10 @@ const Share = {
     set('chat-btn', $('chat-panel').classList.contains('visible'), 'Chat with ' + who); const u = $('chat-unread'); u.textContent = this.unread > 9 ? '9+' : this.unread || ''; u.classList.toggle('on', this.unread > 0);
     set('mic-btn', !!this.mic, this.mic ? 'Your microphone is on. Click to turn it off' : 'Turn on your microphone to talk'); set('screen-btn', !!this.screen, this.screen ? 'You are showing your screen. Click to stop' : 'Show your screen to ' + who);
     $('screen-btn').classList.toggle('cant', !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia));
-    const p = $('peer-av'), seen = this.peerAv.screen && !!this.remote.video, bits = []; if (this.peerAv.mic) bits.push('mic on'); if (seen) bits.push(this.viewHidden ? 'screen hidden · show' : 'showing screen');
-    p.classList.toggle('on', live && bits.length > 0); p.classList.toggle('tap', this.needTap); p.textContent = this.needTap ? 'Tap to hear ' + who : who + ': ' + bits.join(', ');
-    p.title = this.needTap ? 'The browser needs a tap before it plays sound' : seen && this.viewHidden ? 'Show their screen again' : '';
+    const p = $('peer-av'), bits = [], waiting = (this.peerAv.mic && !this.allow.mic) || (this.peerAv.screen && !this.allow.screen);
+    if (this.peerAv.mic) bits.push(this.allow.mic ? 'mic on' : 'mic on, not played · listen'); if (this.peerAv.screen) bits.push(!this.allow.screen ? 'screen offered · show' : this.viewHidden ? 'screen hidden · show' : 'showing screen');
+    p.classList.toggle('on', live && bits.length > 0); p.classList.toggle('tap', this.needTap || waiting); p.textContent = this.needTap ? 'Tap to hear ' + who : who + ': ' + bits.join(', ');
+    p.title = this.needTap ? 'The browser needs a tap before it plays sound' : waiting ? 'Click to allow it' : this.viewHidden ? 'Show their screen again' : '';
   },
   /* A short diary of the connection, for the "Copy debug info" button. It holds states and kinds of address: no addresses, no codes, nothing from the whiteboard. */
   log: [], t0: Date.now(),
@@ -546,8 +558,9 @@ const Share = {
       if (sendToo && navigator.share) { const s = el_('button', 'btn', 'Send…'); s.title = 'Pick an app to send it with'; s.onclick = () => navigator.share({ text: value }).catch(() => {}); row.appendChild(s); } };
     const who = this.peerName ? ' with ' + this.peerName : '';
     const endBtn = (label) => { const b = add('button', 'btn sp-end', label); b.onclick = () => this.end(); };
+    const demoBtn = () => { if (!host || this.items().length) return; const b = add('button', 'btn', 'Add a demo whiteboard'); b.title = 'Made-up notes, a small diagram and a game, to try things on together'; b.onclick = () => addDemoBoard(); };   // only while the whiteboard is empty
     if (this.state === 'connected' && this.away) { add('h3', '', this.peerName ? 'Waiting for ' + this.peerName : 'Waiting for the other person'); add('p', '', 'Their browser has gone quiet. On a phone that happens when they switch to another app or lock the screen. You are reconnected as soon as they are back on the whiteboard page. ' + (host ? 'Your whiteboard is still here.' : 'Keep this tab open.')); endBtn(host ? 'End session' : 'Leave'); }
-    else if (this.state === 'connected') { add('h3', '', 'Connected' + who); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); endBtn(host ? 'End session' : 'Leave'); }
+    else if (this.state === 'connected') { add('h3', '', 'Connected' + who); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); demoBtn(); endBtn(host ? 'End session' : 'Leave'); }
     else if (host && this.state === 'alone') { add('h3', '', 'The other person left'); add('p', '', 'The whiteboard is still here. Send a new invite to let them back in, or end the session to erase it.'); const b = add('button', 'btn primary', 'New invite'); b.onclick = () => { this.error = ''; this.invite(); }; endBtn('End session'); }
     else if (host) {
       add('h3', '', 'Share this whiteboard').appendChild(el_('span', 'beta', 'beta'));
@@ -565,7 +578,7 @@ const Share = {
       if (this.error) add('p', 'sp-error', this.error);
       add('p', 'sp-note', 'Beta: this is new. On some company, hotel and mobile networks the two browsers can’t reach each other.');
       add('p', 'sp-note', 'Only someone with this link can join, and only one person. Your two browsers talk directly and encrypted; nothing passes through or is kept on a server. The link stops working after a few minutes, or as soon as it is used.');
-      const again = add('button', 'btn', 'New link'); again.onclick = () => { this.error = ''; this.invite(); }; endBtn('Cancel sharing');
+      const again = add('button', 'btn', 'New link'); again.onclick = () => { this.error = ''; this.invite(); }; demoBtn(); endBtn('Cancel sharing');
     } else {
       add('h3', '', 'You are invited to a whiteboard');
       if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code', true); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
@@ -580,11 +593,18 @@ const Share = {
 };
 $('share-btn').onclick = () => { if (Share.on && $('share-panel').classList.contains('visible')) $('share-panel').classList.remove('visible'); else Share.open(); };
 window.addEventListener('pointermove', (e) => Share.point(e), { passive: true });
+/* A shared session is closed off: nothing on the shared whiteboard or in the chat opens another page. Links in notes stay readable
+   (and can be copied as text) but a click, a middle click, a drag or the browser's own link menu does nothing while the session is on. */
+const sealed = (node) => Share.on && !!Share.board && !!node.closest && (node.closest('#chat-panel') ? true : boardId === Share.board.id && !!node.closest('#world'));
+['click', 'auxclick', 'dragstart', 'contextmenu'].forEach(type => document.addEventListener(type, (e) => {
+  const a = e.target && e.target.closest && e.target.closest('a[href]'); if (!a || !sealed(a)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); if (type === 'click' || type === 'auxclick') toast('Links are switched off in a shared session.', 2200);
+}, true));
 /* Chat, voice and screen: the controls */
 $('chat-close').onclick = () => Share.toggleChat(false); $('chat-send').onclick = () => { Share.say(); $('chat-input').focus(); };
 $('chat-input').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); Share.say(); } else if (e.key === 'Escape') { e.preventDefault(); Share.toggleChat(false); } });
 $('chat-input').addEventListener('input', (e) => { const f = e.target; f.style.height = ''; f.style.height = Math.min(110, f.scrollHeight + 2) + 'px'; });
-$('peer-av').onclick = () => { if (Share.needTap) Share.hear(); else if (Share.viewHidden) { Share.viewHidden = false; Share.showMedia(); } };
+$('peer-av').onclick = () => { if (Share.needTap) Share.hear(); else Share.allowOffered(); };
 $('screen-hide').onclick = () => { Share.viewHidden = true; Share.showMedia(); };
 $('screen-size').onclick = (e) => { e.target.textContent = $('screen-view').classList.toggle('large') ? 'Smaller' : 'Larger'; };
 $('screen-full').onclick = () => { const v = $('screen-video'); if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };

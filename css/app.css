@@ -570,7 +570,7 @@
   .cp-head { position: relative; padding: 12px 44px 10px 16px; font-family: 'Fraunces', serif; font-style: italic; font-size: 17px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; } .cp-head .sp-close { top: 7px; }
   #chat-list { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; overscroll-behavior: contain; }
   .cm { max-width: 86%; align-self: flex-start; padding: 6px 10px; border-radius: 4px 12px 12px 12px; background: var(--bg-deep); color: var(--ink); font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  .cm.mine { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: var(--ink); color: var(--bg); } .cm a { color: inherit; text-decoration: underline; }
+  .cm.mine { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: var(--ink); color: var(--bg); }
   .cm-who { font-size: 11px; color: var(--ink-faint); margin: 7px 2px 1px; align-self: flex-start; } .cm-who.mine { align-self: flex-end; }
   .cm-sys { align-self: center; font: 11px 'JetBrains Mono', monospace; color: var(--ink-faint); margin: 8px 0 4px; text-align: center; } .cm-empty { margin: auto; text-align: center; font-size: 13px; line-height: 1.5; color: var(--ink-faint); max-width: 230px; }
   .cp-write { display: flex; gap: 6px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line); flex-shrink: 0; }
