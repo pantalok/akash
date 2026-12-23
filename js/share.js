@@ -19,7 +19,7 @@
    pictures on request; the pointer position. Everything received is checked by cleanItem before it is used, and note HTML
    goes through sanitizeHtml when it is drawn, like everything else. */
 const SHARE_TYPES = new Set(['text', 'image', 'frame', 'shape', 'line', 'draw']);   // files and links to other canvases stay on the computer they are on
-const SAFE_FILE = /^[\w-][\w.-]{0,79}$/, SAFE_MIME = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
+const SAFE_FILE = /^[\w-][\w.-]{0,79}$/;
 const PATIENCE = 5 * 60000, BEAT = 4000;   // how long to wait for a browser that has gone quiet, and how often each side says "still here"
 const FRAME = 15000, MAX_MESSAGE = 40e6, MAX_ITEMS = 5000;
 const STUN = [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -162,17 +162,34 @@ function qrCanvas(text, px = 3) {   // always dark on white, with the white bord
 const cleanName = (s) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 const phoneSized = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)');
 
-function cleanItem(i) {   // an item from the other side, or null when it can't be trusted
-  if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.id !== 'string' || !/^[\w-]{1,40}$/.test(i.id) || !SHARE_TYPES.has(i.type)) return null;
-  for (const k of ['x', 'y', 'width', 'height']) if (!Number.isFinite(i[k])) return null;
-  i.width = clamp(i.width, 0, 2e4); i.height = clamp(i.height, 0, 2e4);
-  if (i.type === 'image' && !(typeof i.file === 'string' && SAFE_FILE.test(i.file))) return null;
-  if (i.type === 'draw' && !(Array.isArray(i.pts) && i.pts.length <= 2e4 && i.pts.every(Number.isFinite))) return null;
-  i.tags = (Array.isArray(i.tags) ? i.tags : []).filter(t => typeof t === 'string' && t.length < 80).slice(0, 40);
-  ['content', 'contentHtml', 'text', 'title', 'kind', 'stroke', 'dash', 'head', 'bgColor', 'fontFamily', 'fromId', 'toId', 'noteItemId', 'linkedImageId', 'originalName'].forEach(k => { if (k in i && typeof i[k] !== 'string') delete i[k]; });
-  if ('marks' in i && !Array.isArray(i.marks)) delete i.marks; if (i.type !== 'image') delete i.file; delete i.locked;
-  return i;
+/* Everything the other side sends is rebuilt here before it is used: only known kinds of value get through, each with the type and
+   size it should have. What is left can still be wrong (a box in an odd place), but it cannot be something the page does not expect. */
+const ITEM_ID = /^[\w-]{1,40}$/, PEER_FILE = /^[\w-][\w.-]{0,70}\.(png|jpe?g|gif|webp)$/i;   // pictures from the other side: plain bitmap formats only (an SVG file can carry a script)
+const ITEM_TEXT = { content: 2e5, contentHtml: 4e5, text: 5000, title: 300, originalName: 200, kind: 20, stroke: 20, dash: 20, head: 20, bgColor: 30, fontFamily: 80, layout: 40 };
+const ITEM_NUM = ['modifiedAt', 'createdAt', 'manualH', 'cols', 'flip', 'fontSize', 'sw'], ITEM_BOOL = ['collapsed', 'pinned', 'autoSize'], ITEM_REF = ['fromId', 'toId', 'noteItemId', 'linkedImageId'];
+const tagList = (v) => (Array.isArray(v) ? v : []).filter(t => typeof t === 'string' && t.length < 80).slice(0, 40);
+function cleanMark(m) {   // a mark drawn on a picture
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !ITEM_ID.test(m.id) || !['pen', 'box', 'hi', 'arrow'].includes(m.k)) return null;
+  if (!Array.isArray(m.p) || m.p.length < 2 || m.p.length > 4000 || m.p.length % 2 || !m.p.every(Number.isFinite)) return null;
+  const out = { id: m.id, k: m.k, p: m.p.map(v => clamp(v, -1, 2)) }; if (typeof m.text === 'string') out.text = m.text.slice(0, 2000); if (m.ask === true) out.ask = true; if (m.done === true) out.done = true; return out;
 }
+function cleanItem(i) {   // an item from the other side, rebuilt, or null when it can't be used
+  if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.id !== 'string' || !ITEM_ID.test(i.id) || !SHARE_TYPES.has(i.type)) return null;
+  const out = { id: i.id, type: i.type };
+  for (const k of ['x', 'y', 'width', 'height']) { if (!Number.isFinite(i[k])) return null; out[k] = clamp(i[k], -1e7, 1e7); }
+  out.width = clamp(out.width, 0, 2e4); out.height = clamp(out.height, 0, 2e4);
+  if (i.type === 'image') { if (typeof i.file !== 'string' || !PEER_FILE.test(i.file)) return null; out.file = i.file; }
+  if (i.type === 'draw') { if (!(Array.isArray(i.pts) && i.pts.length <= 2e4 && i.pts.every(Number.isFinite))) return null; out.pts = i.pts.map(v => clamp(v, -10, 10)); }
+  for (const k in ITEM_TEXT) if (typeof i[k] === 'string') out[k] = i[k].slice(0, ITEM_TEXT[k]);
+  for (const k of ITEM_NUM) if (Number.isFinite(i[k])) out[k] = i[k];
+  for (const k of ITEM_BOOL) if (typeof i[k] === 'boolean') out[k] = i[k];
+  for (const k of ITEM_REF) if (typeof i[k] === 'string' && ITEM_ID.test(i[k])) out[k] = i[k];
+  out.tags = tagList(i.tags); if (Array.isArray(i.inlineTags)) out.inlineTags = tagList(i.inlineTags);
+  if (Array.isArray(i.marks)) out.marks = i.marks.slice(0, 300).map(cleanMark).filter(Boolean);
+  return out;
+}
+// Is this really a PNG, JPEG, GIF or WebP? Looks at the first bytes, whatever the sender says it is.
+function bitmapKind(b) { const h = (...x) => x.every((v, k) => b[k] === v); return h(0x89, 0x50, 0x4E, 0x47) ? 'image/png' : h(0xFF, 0xD8, 0xFF) ? 'image/jpeg' : h(0x47, 0x49, 0x46, 0x38) ? 'image/gif' : (h(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) ? 'image/webp' : null; }
 
 const Share = {
   state: 'off',          // off · inviting (codes are being exchanged) · connected · alone (host only: the other person left)
@@ -182,6 +199,9 @@ const Share = {
   get on() { return this.state !== 'off'; },
   /* Names: each person's own name is kept in their browser and sent to the other one when they connect, for the label on the pointer. */
   peerName: '', qr: null,
+  /* Which pictures came from which side. Only pictures this side put on the shared whiteboard are ever sent out, and a picture from the
+     other side never takes the place of one that is already here. Without this, a name alone would be enough to ask for a file. */
+  ours: new Set(), theirs: new Set(),
   get me() { try { return cleanName(localStorage.getItem('akash_share_name')); } catch (e) { return ''; } },
   async askName(again = false) {   // asked once; false when the question was dismissed
     const have = this.me; if (have && !again) return true;
@@ -317,6 +337,7 @@ const Share = {
   /* Starting and joining */
   async open() {
     if (this.on) { this.panel(true); return; }
+    if (window.top !== window.self) { toast('Sharing is off while this page is shown inside another page.', 4000); return; }
     if (!storage) { toast('Open a workspace first'); return; }
     if (!window.RTCPeerConnection || !window.CompressionStream) { toast('This browser can’t share a whiteboard. Use a current Chrome, Edge, Firefox or Safari.', 5000); return; }
     if (!await this.askName() || this.on || !storage) return;
@@ -354,6 +375,7 @@ const Share = {
     this.panel(true);
   },
   async join(code) {   // guest: opened an invite link
+    if (window.top !== window.self) return;   // never inside another site's frame
     if (!window.RTCPeerConnection || !window.CompressionStream) { await dialog({ title: 'This browser can’t join', message: 'Open the link in a current Chrome, Edge, Firefox or Safari.', buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     let offer; try { offer = await unpackSdp(code); if (offer.type !== 'offer') throw new Error('wrong kind of code'); } catch (e) { await dialog({ title: 'This invite can’t be read', message: (/not a code from/.test(e.message) ? 'This page is an older copy of the app than the one that made the invite. Close this tab, open the link again, and reload the page if it still says this.' : 'The link is incomplete or was changed on the way. Ask for it again, or copy the whole link by hand if the message app cut it short.') + ` (${e.message}; ${String(code).length} characters; page ${SHARE_BUILD})`, buttons: [{ label: 'OK', value: true, primary: true }] }); return; }
     if (!await bootCanvas(new MemoryStorage('Shared whiteboard'), null)) return;
@@ -381,7 +403,7 @@ const Share = {
     clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.note('other side quiet'); this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
     this.panel(false); this.button(); renderTabs(); toast(this.role === 'host' ? 'Connected. You are both on the shared whiteboard.' : 'Connected. You can both draw and write here.', 3200);
   },
-  remember() { this.shadow = new Map(this.items().filter(i => SHARE_TYPES.has(i.type)).map(i => [i.id, JSON.stringify(i)])); this.order = [...this.shadow.keys()].join(' '); },
+  remember() { this.items().forEach(i => { if (i.type === 'image' && !this.theirs.has(i.file)) this.ours.add(i.file); }); this.shadow = new Map(this.items().filter(i => SHARE_TYPES.has(i.type)).map(i => [i.id, JSON.stringify(i)])); this.order = [...this.shadow.keys()].join(' '); },
 
   /* Messages: JSON, cut into frames small enough for any browser. Frame = message number, part, parts (3 × 4 bytes), then the bytes. */
   send(obj) {
@@ -407,7 +429,7 @@ const Share = {
     if (m && typeof m === 'object') this.got(m);
   },
   got(m) {
-    if (m.t === 'ops') this.apply(m);
+    if (m.t === 'ops') this.apply({ set: m.set, del: m.del, order: m.order });
     else if (m.t === 'hello' && this.role === 'guest') { if (typeof m.name === 'string') { this.board.name = m.name.slice(0, 60); renderTabs(); } this.apply({ set: m.items, all: true }); }
     else if (m.t === 'cur') this.cursor(m);
     else if (m.t === 'chat') this.gotChat(m);
@@ -425,7 +447,7 @@ const Share = {
   flush() {
     if (this.state !== 'connected') return; if (Ed.id && boardId === this.board.id) Ed.sync();
     const seen = [], set = [];
-    for (const i of this.items()) { if (!SHARE_TYPES.has(i.type)) continue; seen.push(i.id); const j = JSON.stringify(i); if (this.shadow.get(i.id) !== j) { this.shadow.set(i.id, j); set.push(i); } }
+    for (const i of this.items()) { if (!SHARE_TYPES.has(i.type)) continue; seen.push(i.id); const j = JSON.stringify(i); if (this.shadow.get(i.id) !== j) { this.shadow.set(i.id, j); set.push(i); if (i.type === 'image' && !this.theirs.has(i.file)) this.ours.add(i.file); } }
     const here = new Set(seen), del = [...this.shadow.keys()].filter(id => !here.has(id)), order = seen.join(' '), m = { t: 'ops' }; del.forEach(id => this.shadow.delete(id));
     if (set.length) m.set = set; if (del.length) m.del = del; if (order !== this.order) { this.order = order; m.order = seen; }
     if (m.set || m.del || m.order) this.send(m);
@@ -435,6 +457,7 @@ const Share = {
     const have = new Map(items.map(i => [i.id, i]));
     (Array.isArray(m.set) ? m.set : []).slice(0, MAX_ITEMS).forEach(raw => {
       const n = cleanItem(raw); if (!n || (!have.has(n.id) && items.length >= MAX_ITEMS)) return; const old = have.get(n.id);
+      if (n.type === 'image' && !this.ours.has(n.file)) { if (!this.theirs.has(n.file) && storage.getImageUrl(n.file)) return; this.theirs.add(n.file); }   // a new name from them that is already a picture here: refused
       if (old) { Object.keys(old).forEach(k => delete old[k]); Object.assign(old, n); } else { items.push(n); have.set(n.id, n); }   // changed in place: a drag or the editor may be holding the item
       this.shadow.set(n.id, JSON.stringify(n));
     });
@@ -442,16 +465,16 @@ const Share = {
     if (Array.isArray(m.order)) { const pos = new Map(m.order.map((id, k) => [id, k])), at = (i) => pos.has(i.id) ? pos.get(i.id) : 1e9; items.sort((a, b) => at(a) - at(b)); }
     this.order = items.filter(i => SHARE_TYPES.has(i.type)).map(i => i.id).join(' ');
     if (active) { state.items = items; if (Ed.id && !byId(Ed.id)) Ed.discard(); renderAll(); } else this.board.items = items;
-    items.forEach(i => { if (i.type === 'image' && !storage.getImageUrl(i.file) && !this.wanted.has(i.file)) { this.wanted.add(i.file); this.send({ t: 'want', file: i.file }); } });
+    items.forEach(i => { if (i.type === 'image' && this.theirs.has(i.file) && !storage.getImageUrl(i.file) && !this.wanted.has(i.file)) { this.wanted.add(i.file); this.send({ t: 'want', file: i.file }); } });
     this.changed();   // joined arrows may have settled differently here
   },
   async sendImage(file) {   // only pictures that are on the shared whiteboard, never anything else from the folder
-    if (typeof file !== 'string' || !SAFE_FILE.test(file) || !this.items().some(i => i.type === 'image' && i.file === file)) return;
+    if (typeof file !== 'string' || !SAFE_FILE.test(file) || !(this.ours.has(file) || this.blobs.has(file)) || !this.items().some(i => i.type === 'image' && i.file === file)) return;
     try { const blob = this.blobs.get(file) || await storage.readFrom('images', file); if (blob.size > MAX_MESSAGE * 0.7) return; this.send({ t: 'img', file, mime: blob.type, data: b64u(new Uint8Array(await blob.arrayBuffer())) }); } catch (e) {}
   },
   gotImage(m) {
-    if (typeof m.file !== 'string' || !this.wanted.has(m.file) || typeof m.data !== 'string' || !SAFE_MIME.test(m.mime)) return;
-    try { this.keep(m.file, new Blob([unb64(m.data)], { type: m.mime })); } catch (e) { return; }
+    if (typeof m.file !== 'string' || !this.wanted.has(m.file) || !this.theirs.has(m.file) || this.blobs.has(m.file) || typeof m.data !== 'string') return;
+    try { const bytes = unb64(m.data), kind = bitmapKind(bytes); if (!kind) { this.note('picture refused: not a bitmap'); return; } this.keep(m.file, new Blob([bytes], { type: kind })); } catch (e) { return; }
     this.items().forEach(i => { const el = i.file === m.file && itemElements.get(i.id), img = el && el.querySelector('img'); if (img) img.removeAttribute('src'); }); cullItems();
   },
 
@@ -487,11 +510,14 @@ const Share = {
     this.send({ t: 'bye' }); await this.flushOut(); await this.reset(keep); toast(keep ? 'Session ended. The whiteboard is now a normal tab in this workspace.' : 'Session ended. The shared whiteboard is erased.', 3600);
   },
   flushOut() { return new Promise(r => setTimeout(r, this.dc && this.dc.readyState === 'open' ? 200 : 0)); },
-  async persistImages(b = this.board) { for (const i of b.items) { const blob = i.type === 'image' && this.blobs.get(i.file); if (blob) { try { await storage.writeTo('images', i.file, blob); } catch (e) { toast('Could not save a picture: ' + e.message); } } } },
+  async persistImages(b = this.board) {   // a picture from the other side gets a new name if that name is taken in the folder: it never replaces a file
+    for (const i of b.items) { const blob = i.type === 'image' && this.blobs.get(i.file); if (!blob) continue;
+      try { let name = i.file; if (this.theirs.has(name)) { let taken = true; try { await storage.readFrom('images', name); } catch (e) { taken = false; } if (taken) { name = `img-${uid()}.${({ 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' })[blob.type] || 'png'}`; storage.urlCache.set(name, URL.createObjectURL(blob)); i.file = name; } }
+        await storage.writeTo('images', name, blob); } catch (e) { toast('Could not save a picture: ' + e.message); } } },
   // Host: close the session and remove the shared tab (or turn it into a normal one). Also called when another workspace is opened.
   async reset(keep = false) {
     if (!this.on) return; const b = this.board, guest = this.role === 'guest';
-    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = ''; this.peerName = ''; this.qr = null; this.chat = []; this.unread = 0; $('chat-panel').classList.remove('visible');
+    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = ''; this.peerName = ''; this.qr = null; this.chat = []; this.unread = 0; $('chat-panel').classList.remove('visible'); this.ours.clear(); this.theirs.clear();
     const c = $('peer-cursor'); if (c) c.remove(); $('share-panel').classList.remove('visible'); document.body.classList.remove('guest'); this.phone(); this.button();
     if (guest || !b || !boards.includes(b)) { this.blobs.clear(); return; }
     syncBoard();
