@@ -584,3 +584,10 @@
   body.phone #session-bar { position: fixed; top: 62px; left: 8px; z-index: 100; max-width: calc(100vw - 112px); } body.phone #session-bar .icon-btn { width: 38px; height: 38px; } body.phone #peer-av { max-width: 44vw; }
   body.phone #chat-panel { left: 8px; right: 8px; top: 112px; bottom: auto; width: auto; max-width: none; height: min(430px, calc(var(--vvh, 100dvh) - 122px)); } body.phone #chat-input { font-size: 16px; } body.phone .cp-write .btn { min-height: 40px; }
   body.phone #screen-view, body.phone #screen-view.large, body.phone #screen-view.moved { left: 8px !important; right: 8px; top: 112px !important; width: auto; } body.phone #screen-size { display: none; } body.phone #screen-video { max-height: calc(100dvh - 240px); }
+  /* Sharing: the safety number, who may edit, the saved point, and view only */
+  #share-panel .sp-check { color: var(--ink); margin-bottom: 4px; } .sp-check b { font: 600 15px 'JetBrains Mono', monospace; letter-spacing: 0.04em; margin-left: 6px; user-select: all; -webkit-user-select: all; }
+  .sp-toggle { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink); margin: 4px 0 10px; cursor: pointer; } .sp-toggle input { width: 16px; height: 16px; accent-color: var(--ink); }
+  .sp-restore { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--ink-soft); margin-bottom: 12px; } .sp-restore span { margin-right: auto; } #share-panel .sp-restore .btn { margin-right: 0; padding: 5px 10px; font-size: 12.5px; }
+  #view-only { display: none; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 8px; color: #fff; background: var(--ink-soft); white-space: nowrap; } body.view-only #view-only { display: block; }
+  body.view-only #toolstrip, body.view-only #context-toolbar, body.view-only #add-menu-btn, body.view-only #tidy-btn { display: none !important; }
+

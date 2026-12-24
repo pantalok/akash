@@ -1,6 +1,6 @@
 # Ak@sh
 
-A private canvas for notes, images, to-dos and files, with whiteboards you can draw on and share live with one other person. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css` and `js` folders beside it), and pick a folder. Your notes stay in that folder. The page contacts no site except Google Fonts. Only when you choose **Share** does anything leave your computer: one whiteboard, sent directly to the one person you invite.
+A private canvas for notes, images, to-dos and files, with whiteboards you can draw on and share live with one other person. Open <https://pantalok.github.io/akash/> in Chrome or Edge (Mac, Windows or Linux), or open `index.html` from disk (keep the `css`, `js` and `fonts` folders beside it), and pick a folder. Your notes stay in that folder. The page contacts no site except Google Fonts. Only when you choose **Share** does anything leave your computer: one whiteboard, sent directly to the one person you invite.
 
 ## See it first
 
@@ -268,11 +268,14 @@ The tag `v2.5` is the app as it was before chat, voice and screen were added.
 
 - **It is not kept.** The shared whiteboard is never written to `canvas.json`, and its pictures stay in memory. When you end the session it is erased on both screens. If the other person closes their tab, their copy is gone; yours stays until you end the session, and **New invite** lets them back in. Closing your own tab ends it for both.
 - **Keep a copy** when you end the session, if you want it after all: the whiteboard becomes a normal tab in your workspace. The other person never keeps one.
-- **Who can get in:** only someone who has the link, and only one person. The link is single-use and goes stale after a few minutes; **New link** makes a fresh one. Anyone who can read the message you sent the link in could use it first, so send it the way you would send anything private.
+- **Who can get in:** only someone who has the link, and only one person. The link works once, and for 10 minutes: an invite nobody used is replaced by a new one in the share panel. **New link** makes a fresh one at any time. A reply code that answers an older link is refused, and says so; the person who opened an old link is told to ask for a new one. Anyone who can read the message you sent the link in could use it first, so send it the way you would send anything private.
 - **Other tabs are not shared.** Only the Shared whiteboard tab. Copy things into it to show them. Attached files and links to other canvases are not sent.
 - **When it won't connect:** first make sure the other person has the whiteboard page on screen. If it still does not connect after five minutes, a network is in the way: the two browsers connect directly, and some company, hotel and mobile networks do not allow that. There is no relay server to fall back on. Try another network (a phone hotspot often works).
 - **Copy debug info**, at the foot of the share panel on both sides, copies a short technical report for when sharing does not work: the browser, the connection states, which kinds of route were tried and a diary of what happened. It contains kinds of address (for example "ipv4 public"), never the addresses themselves, and no codes or whiteboard content.
 - **What the other person can and cannot do.** They can add, change and delete anything on the shared whiteboard, send chat messages, and turn on their own microphone and screen. They cannot reach your folder, your other tabs or other workspaces, and they cannot turn on your microphone or screen. Everything their browser sends is rebuilt before it is used: only known kinds of item with the expected kinds of value get through, note text is cleaned when it is drawn, names and chat are shown as plain text, and the page's security policy does not run scripts that are not part of the app. A picture is only sent out if you put it on the shared whiteboard yourself, so a file cannot be asked for by its name. Pictures that arrive must be real PNG, JPEG, GIF or WebP files (SVG pictures are not passed on), and with **Keep a copy** they never replace a file that is already in your folder.
+- **Safety number.** Once connected, the share panel on both sides shows a 12-digit number worked out from the two one-time certificates of the connection. If you are talking to each other, compare it: the same number on both screens means nobody is sitting in between. Each connection has a different one.
+- **View only.** In the share panel, untick **… can edit** to let the other person only look. Your own changes still reach them; theirs are put back on their screen and are refused on yours. Chat, voice and screen go on as before.
+- **Saved point.** The share panel keeps one copy of the shared whiteboard: it is saved when someone connects and when you switch editing back on, and **Save now** replaces it. **Restore** puts the whiteboard back to it on both screens, for when something was erased or drawn over. Undo takes a restore back.
 - **What remains.** The other person's browser learns your public IP address, as in any direct call, and so does anyone who sees the invite link or the reply code. Whoever is in the session can copy or photograph what is on it. Links in the chat and on the shared whiteboard cannot be clicked during a session, but an address can still be copied and opened by hand. The checks above were written for this app and have had no outside review.
 - If both of you change the same note or shape at the same moment, the later change wins. Undo also takes back what the other person did since your last step.
 - Works in current Chrome, Edge, Firefox and Safari for the person who joins; the person who starts needs Chrome or Edge, as for the rest of the app. Tested between two Chrome windows on one computer, between a Mac and a Windows computer, and with the Safari engine as the one who joins; a phone-sized screen with touch was tried in Chrome's phone mode, not yet on many real phones. Chat, voice and screen were tested with a simulated microphone and screen, in Chrome on both sides and with the Safari engine as the one who listens and watches.
@@ -352,7 +355,7 @@ After a browser restart Chrome may forget access to other folders. Search then s
 
 ## Privacy and safety
 
-- Notes, images and files stay in the folder you picked. The page's security policy blocks it from loading from or posting to any site; the one exception is Google Fonts, which supplies the typefaces.
+- Notes, images and files stay in the folder you picked. The page's security policy blocks it from loading from or posting to any site, without exception: the typefaces are part of the app (in `fonts/`, with their licences).
 - **Share** is the only thing that sends content out, and only while a session you started is on. The shared whiteboard goes straight to the other person's browser, encrypted; it does not pass through a server. To let the two browsers find each other, each asks a public address-lookup (STUN) server run by Google for its own internet address: that server sees the two IP addresses and nothing of the whiteboard. Your other tabs, notes and files are never sent.
 - What arrives from the other person in a shared session is rebuilt and cleaned before it is used; see **What the other person can and cannot do** under [Sharing a whiteboard](#sharing-a-whiteboard-beta).
 - Sharing is switched off when the page is shown inside another site's frame.
@@ -391,6 +394,7 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `index.html` | The page layout |
 | `welcome.html`, `media/` | The introduction page with the two videos |
 | `css/app.css` | All styling |
+| `css/fonts.css`, `fonts/` | The three typefaces and their licences (SIL Open Font License) |
 | `js/core.js` | Settings, dialogs, saving, workspaces, history |
 | `js/data.js` | Search index, links, HTML and Markdown, to-dos, tags, people, follow-ups |
 | `js/canvas.js` | Pan, zoom, drawing items, toolbar, locks, undo |

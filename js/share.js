@@ -49,8 +49,11 @@ const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 // The connection details a browser offers (or answers with), squeezed into text that fits in a message
-async function packSdp(d) {
-  const small = shrinkSdp(d);
+const INVITE_LIFE = 10 * 60000, TAG = 0xA7;   // an unused invite is replaced after this long · marks the two bytes that say which invite a reply answers
+const fingerprint = (sdp) => { const m = /^a=fingerprint:sha-256 ((?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2})/m.exec(String(sdp || '')); return m ? m[1].toUpperCase() : ''; };
+const inviteTag = (sdp) => { const f = fingerprint(sdp); return f ? [parseInt(f.slice(0, 2), 16), parseInt(f.slice(3, 5), 16)] : null; };
+async function packSdp(d, tag) {   // tag: for a reply, the start of the invite's fingerprint, so the host can tell a reply to an older invite
+  let small = shrinkSdp(d); if (small && tag) small = Uint8Array.from([...small, TAG, tag[0], tag[1]]);
   if (small) {   // some message apps leave a "-" or "_" at the very end out of the link they make: spare bytes at the end are ignored when the code is read, so add them until it ends in a letter or digit
     let bytes = small, code = b64u(bytes); while (/[-_]$/.test(code)) { bytes = Uint8Array.from([...bytes, 0]); code = b64u(bytes); }
     return (d.type === 'offer' ? 'O' : 'A') + code;
@@ -109,7 +112,7 @@ function growSdp(b) {
     const pb = take(2), port = pb[0] << 8 | pb[1]; if (!port) throw new Error('the code is damaged');
     lines.push(`a=candidate:${k + 1} 1 udp ${[126, 100, 110, 0][f & 3] * 16777216 + (65535 - k) * 256 + 255} ${addr} ${port} typ ${typ}` + (typ === 'host' ? '' : ` raddr ${kind === 1 ? '::' : '0.0.0.0'} rport 0`));
   }
-  return { type: flags & 1 ? 'answer' : 'offer', sdp: ['v=0', 'o=- ' + Date.now() + ' 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', ...lines,
+  return { tag: b[at] === TAG && at + 3 <= b.length ? [b[at + 1], b[at + 2]] : null, type: flags & 1 ? 'answer' : 'offer', sdp: ['v=0', 'o=- ' + Date.now() + ' 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', ...lines,
     'a=ice-ufrag:' + ufrag, 'a=ice-pwd:' + pwd, 'a=ice-options:trickle', 'a=fingerprint:sha-256 ' + fp, 'a=setup:' + SETUPS[flags >> 1], 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144', ''].join('\r\n') };
 }
 
@@ -199,6 +202,29 @@ const Share = {
   get on() { return this.state !== 'off'; },
   /* Names: each person's own name is kept in their browser and sent to the other one when they connect, for the label on the pointer. */
   peerName: '', qr: null,
+  /* The safety number is worked out from the two one-time certificates of this connection. Someone sitting in between would have to
+     use certificates of their own, so the two screens would show different numbers. Twelve digits: too many to match by trying. */
+  check: '',
+  async safetyNumber(pc) {
+    try { const mine = fingerprint(pc.localDescription && pc.localDescription.sdp), theirs = fingerprint(pc.remoteDescription && pc.remoteDescription.sdp); if (!mine || !theirs || !window.crypto || !crypto.subtle) return '';
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.role === 'host' ? mine + '|' + theirs : theirs + '|' + mine))); let n = 0n; for (let k = 0; k < 6; k++) n = n << 8n | BigInt(h[k]);
+      return (n % 1000000000000n).toString().padStart(12, '0').replace(/(\d{4})(?=\d)/g, '$1 '); } catch (e) { return ''; }
+  },
+  /* The host can switch the other person to looking only, and can put the whiteboard back to a saved point. A point is saved when
+     someone connects and whenever editing is switched back on; "Save now" replaces it. */
+  canEdit: true, viewOnly: false, restore: null, truthAt: 0,
+  savePoint() { this.restore = { at: Date.now(), items: JSON.stringify(this.items().filter(i => SHARE_TYPES.has(i.type))) }; },
+  setEdit(on) { if (this.role !== 'host') return; this.canEdit = !!on; this.send({ t: 'mode', edit: this.canEdit }); if (this.canEdit) this.savePoint(); this.note('other person ' + (on ? 'may edit' : 'view only')); this.panelIfOpen(); toast(this.canEdit ? this.peerLabel() + ' can edit again.' : this.peerLabel() + ' can now only look. Your own changes still reach them.', 3200); },
+  truth() { const now = Date.now(); if (now - this.truthAt < 1000) return; this.truthAt = now; this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.send({ t: 'mode', edit: this.canEdit }); },   // host: what the whiteboard really holds
+  restorePoint() {
+    if (this.role !== 'host' || !this.restore || !this.board) return; let saved; try { saved = JSON.parse(this.restore.items); } catch (e) { return; }
+    const active = boardId === this.board.id, rest = this.items().filter(i => !SHARE_TYPES.has(i.type)); if (active) { if (Ed.id) Ed.discard(); pushUndo(); state.selectedIds.clear(); state.items = [...saved, ...rest]; renderAll(); scheduleSave(); } else { this.board.items = [...saved, ...rest]; this.changed(); }
+    toast('The whiteboard is back as it was at ' + new Date(this.restore.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' + (active ? ' Undo takes this back.' : ''), 3600);
+  },
+  lookOnly(on) {   // guest
+    this.viewOnly = on; document.body.classList.toggle('view-only', on); if (on) { if (Ed.id) Ed.discard(); setTool('select'); state.selectedIds.clear(); renderAll(); }
+    toast(on ? this.peerLabel() + ' switched the whiteboard to view only. You can still move around, chat and talk.' : 'You can edit again.', 3600);
+  },
   /* Which pictures came from which side. Only pictures this side put on the shared whiteboard are ever sent out, and a picture from the
      other side never takes the place of one that is already here. Without this, a name alone would be enough to ask for a file. */
   ours: new Set(), theirs: new Set(),
@@ -375,13 +401,16 @@ const Share = {
       await pc.setLocalDescription(await pc.createOffer()); await this.gathered(pc); if (pc !== this.pc) return;
       this.code = await packSdp(pc.localDescription); this.note('invite ready, ' + this.code.length + ' characters'); const u = new URL(location.href); u.hash = ''; u.search = ''; if (SHARE_BUILD !== 'local') u.searchParams.set('v', SHARE_BUILD);   // the marker makes the other browser fetch today's page, not a copy it kept from an earlier visit
       this.link = u.href + '#join=' + this.code;
+      clearTimeout(this.stale); this.stale = setTimeout(() => { if (pc === this.pc && this.state === 'inviting' && !this.waiting) { this.note('invite not used in time: replaced'); this.error = ''; this.invite(); } }, INVITE_LIFE);
     } catch (e) { this.error = 'Could not prepare an invite: ' + e.message; }
     this.panel(true);
   },
   async accept(text) {   // host: the reply code came back
     if (!this.pc) { await this.invite(); return; }
     this.note('reply pasted, ' + String(text).trim().length + ' characters');
-    try { const d = await unpackSdp(text); if (d.type !== 'answer') throw new Error('that is an invite, not a reply. Paste the code the other person sent back'); await this.pc.setRemoteDescription(d); this.error = ''; this.waiting = true; const pc = this.pc;
+    try { const d = await unpackSdp(text); if (d.type !== 'answer') throw new Error('that is an invite, not a reply. Paste the code the other person sent back'); 
+      const mine = inviteTag(this.pc.localDescription.sdp); if (d.tag && mine && (d.tag[0] !== mine[0] || d.tag[1] !== mine[1])) throw new Error('it answers an earlier invite link, which no longer works. Send the other person the link that is shown here now');
+      await this.pc.setRemoteDescription({ type: d.type, sdp: d.sdp }); this.error = ''; this.waiting = true; const pc = this.pc;
       clearTimeout(this.giveUp); this.giveUp = setTimeout(async () => { if (pc !== this.pc || this.state !== 'inviting') return; this.note('gave up waiting'); this.lastTry = ''; this.lastTry = await this.debugText().catch(() => ''); this.error = 'Still not connected after ' + PATIENCE / 60000 + ' minutes. If the other person had the whiteboard page open the whole time, one of the two networks is blocking direct connections (some company, hotel and mobile networks do): try another network. Here is a new link to try again.'; this.invite(); }, PATIENCE); }
     catch (e) { this.note('reply refused: ' + e.message); this.error = 'That reply code didn’t work: ' + e.message; }
     this.panel(true);
@@ -396,8 +425,9 @@ const Share = {
     await this.askName(); if (this.role !== 'guest') return; this.panel(true);
     try {
       const pc = this.peer(); pc.ondatachannel = (e) => this.wire(e.channel);
-      await pc.setRemoteDescription(offer); await pc.setLocalDescription(await pc.createAnswer()); await this.gathered(pc); if (pc !== this.pc) return;
-      this.code = await packSdp(pc.localDescription); this.note('reply ready, ' + this.code.length + ' characters');
+      await pc.setRemoteDescription({ type: offer.type, sdp: offer.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await this.gathered(pc); if (pc !== this.pc) return;
+      this.code = await packSdp(pc.localDescription, inviteTag(offer.sdp)); this.note('reply ready, ' + this.code.length + ' characters');
+      this.slow = false; clearTimeout(this.slowT); this.slowT = setTimeout(() => { if (pc === this.pc && this.state === 'inviting') { this.slow = true; this.panel(true); } }, 2 * 60000);
     } catch (e) { this.note('could not answer: ' + e.message); this.error = 'This invite no longer works. Ask for a new one. (' + e.message + ')'; }
     this.panel(true);
   },
@@ -410,7 +440,8 @@ const Share = {
   connected() {
     this.note('CONNECTED'); this.state = 'connected'; this.waiting = false; this.error = ''; this.missed = 0; this.away = false; clearTimeout(this.giveUp); this.out = []; this.parts.clear(); this.wanted.clear(); this.peerName = '';
     this.send({ t: 'me', name: this.me }); this.stopMedia(); this.unread = 0; this.greeted = false;
-    if (this.role === 'host') { this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.remember(); }
+    if (this.role === 'host') { this.send({ t: 'hello', v: 1, name: this.board.name, items: this.items().filter(i => SHARE_TYPES.has(i.type)) }); this.send({ t: 'mode', edit: this.canEdit }); this.remember(); this.savePoint(); }
+    const pc = this.pc; this.safetyNumber(pc).then(n => { if (pc === this.pc) { this.check = n; this.panelIfOpen(); } });
     // Counted in beats, not by the clock: a page that was suspended has not missed anything it could have heard
     clearInterval(this.beat); this.beat = setInterval(() => { this.send({ t: 'ping' }); if (++this.missed * BEAT > PATIENCE) { this.lost(); return; } const away = this.missed >= 3; if (away !== this.away) { this.note('other side quiet'); this.away = away; this.button(); this.panel(away); if (away) toast('The other person’s browser has gone quiet. Waiting for it to come back…', 4000); } }, BEAT);
     this.panel(false); this.button(); renderTabs(); toast(this.role === 'host' ? 'Connected. You are both on the shared whiteboard.' : 'Connected. You can both draw and write here.', 3200);
@@ -441,7 +472,8 @@ const Share = {
     if (m && typeof m === 'object') this.got(m);
   },
   got(m) {
-    if (m.t === 'ops') this.apply({ set: m.set, del: m.del, order: m.order });
+    if (m.t === 'ops') { if (this.role === 'host' && !this.canEdit) { this.note('change refused: view only'); this.truth(); return; } this.apply({ set: m.set, del: m.del, order: m.order }); }
+    else if (m.t === 'mode' && this.role === 'guest') { const on = m.edit === false; if (on !== this.viewOnly) this.lookOnly(on); }
     else if (m.t === 'hello' && this.role === 'guest') { if (typeof m.name === 'string') { this.board.name = m.name.slice(0, 60); renderTabs(); } this.apply({ set: m.items, all: true }); }
     else if (m.t === 'cur') this.cursor(m);
     else if (m.t === 'chat') this.gotChat(m);
@@ -457,7 +489,15 @@ const Share = {
   /* Changes, out and in */
   changed() { if (this.state === 'connected' && !this.timer) this.timer = setTimeout(() => { this.timer = null; this.flush(); }, 70); },
   flush() {
-    if (this.state !== 'connected') return; if (Ed.id && boardId === this.board.id) Ed.sync();
+    if (this.state !== 'connected') return;
+    const echo = this.fromApply; this.fromApply = false;
+    if (this.viewOnly) {   // looking only: whatever was changed here is put back
+      if (echo) return;   // nothing was changed here: a change from the host has just been drawn
+      const cur = this.items().filter(i => SHARE_TYPES.has(i.type)); if (cur.map(i => i.id).join(' ') === this.order && cur.every(i => this.shadow.get(i.id) === JSON.stringify(i))) return;
+      if (Ed.id) Ed.discard(); const back = this.order.split(' ').filter(id => this.shadow.has(id)).map(id => JSON.parse(this.shadow.get(id))); state.selectedIds.clear();
+      if (boardId === this.board.id) { state.items = back; renderAll(); } else this.board.items = back; toast('View only: ' + this.peerLabel() + ' has switched editing off.', 2200); return;
+    }
+    if (Ed.id && boardId === this.board.id) Ed.sync();
     const seen = [], set = [];
     for (const i of this.items()) { if (!SHARE_TYPES.has(i.type)) continue; seen.push(i.id); const j = JSON.stringify(i); if (this.shadow.get(i.id) !== j) { this.shadow.set(i.id, j); set.push(i); if (i.type === 'image' && !this.theirs.has(i.file)) this.ours.add(i.file); } }
     const here = new Set(seen), del = [...this.shadow.keys()].filter(id => !here.has(id)), order = seen.join(' '), m = { t: 'ops' }; del.forEach(id => this.shadow.delete(id));
@@ -478,7 +518,7 @@ const Share = {
     this.order = items.filter(i => SHARE_TYPES.has(i.type)).map(i => i.id).join(' ');
     if (active) { state.items = items; if (Ed.id && !byId(Ed.id)) Ed.discard(); renderAll(); } else this.board.items = items;
     items.forEach(i => { if (i.type === 'image' && this.theirs.has(i.file) && !storage.getImageUrl(i.file) && !this.wanted.has(i.file)) { this.wanted.add(i.file); this.send({ t: 'want', file: i.file }); } });
-    this.changed();   // joined arrows may have settled differently here
+    this.fromApply = true; this.changed();   // joined arrows may have settled differently here
   },
   async sendImage(file) {   // only pictures that are on the shared whiteboard, never anything else from the folder
     if (typeof file !== 'string' || !SAFE_FILE.test(file) || !(this.ours.has(file) || this.blobs.has(file)) || !this.items().some(i => i.type === 'image' && i.file === file)) return;
@@ -511,7 +551,7 @@ const Share = {
     this.state = 'alone'; this.button(); this.cursor({}); renderTabs(); this.panel(true); toast('The other person is no longer connected. The whiteboard stays until you end the session.', 5000);
   },
   closePeer() {
-    clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.giveUp); this.timer = null; this.away = false; const { pc, dc } = this; this.pc = this.dc = null; this.out = []; this.waiting = false;
+    clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.giveUp); clearTimeout(this.stale); clearTimeout(this.slowT); this.slow = false; this.check = ''; this.timer = null; this.away = false; const { pc, dc } = this; this.pc = this.dc = null; this.out = []; this.waiting = false;
     this.stopMedia(); try { if (dc) dc.close(); } catch (e) {} try { if (pc) pc.close(); } catch (e) {}
   },
   async end() {   // the button: ask, then close
@@ -529,7 +569,7 @@ const Share = {
   // Host: close the session and remove the shared tab (or turn it into a normal one). Also called when another workspace is opened.
   async reset(keep = false) {
     if (!this.on) return; const b = this.board, guest = this.role === 'guest';
-    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = ''; this.peerName = ''; this.qr = null; this.chat = []; this.unread = 0; $('chat-panel').classList.remove('visible'); this.ours.clear(); this.theirs.clear();
+    this.closePeer(); this.state = 'off'; this.role = null; this.board = null; this.shadow.clear(); this.wanted.clear(); this.parts.clear(); this.code = this.link = this.error = ''; this.peerName = ''; this.qr = null; this.chat = []; this.unread = 0; $('chat-panel').classList.remove('visible'); this.ours.clear(); this.theirs.clear(); this.canEdit = true; this.viewOnly = false; this.restore = null; document.body.classList.remove('view-only');
     const c = $('peer-cursor'); if (c) c.remove(); $('share-panel').classList.remove('visible'); document.body.classList.remove('guest'); this.phone(); this.button();
     if (guest || !b || !boards.includes(b)) { this.blobs.clear(); return; }
     syncBoard();
@@ -557,11 +597,16 @@ const Share = {
     const copyRow = (value, label, sendToo) => { const row = add('div', 'sp-row'), f = document.createElement('input'), b = el_('button', 'btn primary', label); f.readOnly = true; f.value = value; f.onfocus = () => f.select(); f.setAttribute('aria-label', label); b.onclick = async () => { try { await navigator.clipboard.writeText(value); toast('Copied. Paste it into a message.', 1800); } catch (e) { f.focus(); f.select(); toast('Select it and copy with ' + prettyKey('Mod+C')); } }; row.append(f, b);
       if (sendToo && navigator.share) { const s = el_('button', 'btn', 'Send…'); s.title = 'Pick an app to send it with'; s.onclick = () => navigator.share({ text: value }).catch(() => {}); row.appendChild(s); } };
     const who = this.peerName ? ' with ' + this.peerName : '';
+    const safety = () => { if (!this.check) return; const p = add('p', 'sp-check'); p.append('Safety number ', el_('b', '', this.check)); add('p', 'sp-note', 'If you are talking to each other, compare it. The same number on both screens means nobody is in between.'); };
+    const control = () => {   // host: who may edit, and the saved point
+      if (this.state === 'connected') { const l = add('label', 'sp-toggle'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = this.canEdit; c.onchange = () => this.setEdit(c.checked); l.append(c, ' ' + this.peerLabel() + ' can edit'); }
+      if (this.restore) { const row = add('div', 'sp-restore'); row.appendChild(el_('span', '', 'Saved point: ' + new Date(this.restore.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))); const r = el_('button', 'btn', 'Restore'), n = el_('button', 'btn', 'Save now'); r.title = 'Put the whiteboard back as it was then'; n.title = 'Save the whiteboard as it is now'; r.onclick = () => this.restorePoint(); n.onclick = () => { this.savePoint(); this.panel(true); toast('Saved. Restore brings the whiteboard back to this.', 2200); }; row.append(r, n); }
+    };
     const endBtn = (label) => { const b = add('button', 'btn sp-end', label); b.onclick = () => this.end(); };
     const demoBtn = () => { if (!host || this.items().length) return; const b = add('button', 'btn', 'Add a demo whiteboard'); b.title = 'Made-up notes, a small diagram and a game, to try things on together'; b.onclick = () => addDemoBoard(); };   // only while the whiteboard is empty
     if (this.state === 'connected' && this.away) { add('h3', '', this.peerName ? 'Waiting for ' + this.peerName : 'Waiting for the other person'); add('p', '', 'Their browser has gone quiet. On a phone that happens when they switch to another app or lock the screen. You are reconnected as soon as they are back on the whiteboard page. ' + (host ? 'Your whiteboard is still here.' : 'Keep this tab open.')); endBtn(host ? 'End session' : 'Leave'); }
-    else if (this.state === 'connected') { add('h3', '', 'Connected' + who); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); demoBtn(); endBtn(host ? 'End session' : 'Leave'); }
-    else if (host && this.state === 'alone') { add('h3', '', 'The other person left'); add('p', '', 'The whiteboard is still here. Send a new invite to let them back in, or end the session to erase it.'); const b = add('button', 'btn primary', 'New invite'); b.onclick = () => { this.error = ''; this.invite(); }; endBtn('End session'); }
+    else if (this.state === 'connected') { add('h3', '', 'Connected' + who); add('p', '', host ? `You are both on “${this.board.name}”. It is not saved anywhere, and it is erased on both screens when you end the session.` : 'You are both on this whiteboard. It lives only in this tab and is removed when the session ends.'); if (!host && this.viewOnly) add('p', 'sp-wait', 'View only: the other person has switched editing off for you.'); safety(); if (host) control(); demoBtn(); endBtn(host ? 'End session' : 'Leave'); }
+    else if (host && this.state === 'alone') { add('h3', '', 'The other person left'); add('p', '', 'The whiteboard is still here. Send a new invite to let them back in, or end the session to erase it.'); control(); const b = add('button', 'btn primary', 'New invite'); b.onclick = () => { this.error = ''; this.invite(); }; endBtn('End session'); }
     else if (host) {
       add('h3', '', 'Share this whiteboard').appendChild(el_('span', 'beta', 'beta'));
       if (!this.link && !this.error) add('p', '', 'Preparing the invite…');
@@ -577,11 +622,11 @@ const Share = {
       }
       if (this.error) add('p', 'sp-error', this.error);
       add('p', 'sp-note', 'Beta: this is new. On some company, hotel and mobile networks the two browsers can’t reach each other.');
-      add('p', 'sp-note', 'Only someone with this link can join, and only one person. Your two browsers talk directly and encrypted; nothing passes through or is kept on a server. The link stops working after a few minutes, or as soon as it is used.');
+      add('p', 'sp-note', 'Only someone with this link can join, and only one person. Your two browsers talk directly and encrypted; nothing passes through or is kept on a server. The link works once, and for 10 minutes: after that a new one takes its place here.');
       const again = add('button', 'btn', 'New link'); again.onclick = () => { this.error = ''; this.invite(); }; demoBtn(); endBtn('Cancel sharing');
     } else {
       add('h3', '', 'You are invited to a whiteboard');
-      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code', true); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
+      if (this.code) { add('p', 'sp-step', 'Send this reply code back to the person who invited you. You are connected as soon as they paste it in.'); copyRow(this.code, 'Copy reply code', true); add('p', 'sp-wait', 'After you have sent it, come back to this page and keep it on screen. It connects by itself.'); if (this.slow) add('p', 'sp-error', 'Still not connected. If you sent the reply code a while ago, the invite has probably been used or replaced: it works once, and for 10 minutes. Ask for a new link.'); add('p', 'sp-note', 'Nothing from the session is stored in this browser.'); }
       else if (!this.error) add('p', '', 'Preparing your reply…');
       if (this.error) add('p', 'sp-error', this.error);
       endBtn('Cancel');
