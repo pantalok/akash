@@ -96,7 +96,7 @@ const SAFE_CLASS = new Set(['cb-line', 'q', 'done']), SAFE_STYLE = ['font-size',
 function sanitizeHtml(html) {
   if (!html) return '';
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,portal,form,button,textarea,select,dialog,video,audio,canvas,style,link,meta,base,svg,math,template,noscript,title,input:not([type=checkbox])').forEach(n => n.remove());
+  doc.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,portal,form,button,textarea,select,dialog,video,audio,canvas,style,link,meta,base,svg,math,template,noscript,noembed,noframes,xmp,plaintext,title,input:not([type=checkbox])').forEach(n => n.remove());
   doc.querySelectorAll('*').forEach(n => {
     for (const a of [...n.attributes]) if (!SAFE_ATTR.has(a.name.toLowerCase())) n.removeAttribute(a.name);
     if (n.hasAttribute('class')) { const c = [...n.classList].filter(x => SAFE_CLASS.has(x)).join(' '); if (c) n.setAttribute('class', c); else n.removeAttribute('class'); }

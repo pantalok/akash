@@ -48,6 +48,13 @@ class MemoryStorage {
 const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+// The same for text that came from someone else: a small code can unpack to gigabytes, so stop as soon as it is larger than any real one
+const MAX_CODE = 20000, MAX_SDP = 200000;
+async function unpack(bytes, stream) {
+  const r = new Blob([bytes]).stream().pipeThrough(stream).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await r.read(); if (done) break; if ((n += value.length) > MAX_SDP) { r.cancel().catch(() => {}); throw new Error('the code is damaged'); } parts.push(value); }
+  const out = new Uint8Array(n); let at = 0; parts.forEach(p => { out.set(p, at); at += p.length; }); return out;
+}
 // The connection details a browser offers (or answers with), squeezed into text that fits in a message
 const INVITE_LIFE = 10 * 60000, TAG = 0xA7;   // an unused invite is replaced after this long · marks the two bytes that say which invite a reply answers
 const fingerprint = (sdp) => { const m = /^a=fingerprint:sha-256 ((?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2})/m.exec(String(sdp || '')); return m ? m[1].toUpperCase() : ''; };
@@ -61,10 +68,10 @@ async function packSdp(d, tag) {   // tag: for a reply, the start of the invite'
   return (d.type === 'offer' ? 'o' : 'a') + b64u(await pipe(new TextEncoder().encode(d.sdp), new CompressionStream('deflate-raw')));
 }
 async function unpackSdp(text) {
-  const code = (String(text).match(/[A-Za-z0-9_-]{60,}/g) || []).sort((a, b) => b.length - a.length)[0]; if (!code) throw new Error('no code in that text');
+  const code = (String(text).match(/[A-Za-z0-9_-]{60,}/g) || []).sort((a, b) => b.length - a.length)[0]; if (!code) throw new Error('no code in that text'); if (code.length > MAX_CODE) throw new Error('the code is damaged');
   if (code[0] === 'O' || code[0] === 'A') { const d = growSdp(unb64(code.slice(1))); if ((d.type === 'offer') !== (code[0] === 'O')) throw new Error('the code is damaged'); return d; }
   const type = code[0] === 'o' ? 'offer' : code[0] === 'a' ? 'answer' : null; if (!type) throw new Error('not a code from Ak@sh');
-  return { type, sdp: new TextDecoder().decode(await pipe(unb64(code.slice(1)), new DecompressionStream('deflate-raw'))) };
+  return { type, sdp: new TextDecoder().decode(await unpack(unb64(code.slice(1)), new DecompressionStream('deflate-raw'))) };
 }
 /* The short code. Of everything a browser writes into its connection details, only a few things differ from one session to the next:
    the one-time name and password, the fingerprint of the one-time certificate, and the addresses. Those are packed as bytes; the
@@ -203,12 +210,13 @@ const Share = {
   /* Names: each person's own name is kept in their browser and sent to the other one when they connect, for the label on the pointer. */
   peerName: '', qr: null,
   /* The safety number is worked out from the two one-time certificates of this connection. Someone sitting in between would have to
-     use certificates of their own, so the two screens would show different numbers. Twelve digits: too many to match by trying. */
+     use certificates of their own, so the two screens would show different numbers. Thirty digits (about 100 bits): a shorter number
+     could be matched by trying certificates until one fits, while the reply code is held back. */
   check: '',
   async safetyNumber(pc) {
     try { const mine = fingerprint(pc.localDescription && pc.localDescription.sdp), theirs = fingerprint(pc.remoteDescription && pc.remoteDescription.sdp); if (!mine || !theirs || !window.crypto || !crypto.subtle) return '';
-      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.role === 'host' ? mine + '|' + theirs : theirs + '|' + mine))); let n = 0n; for (let k = 0; k < 6; k++) n = n << 8n | BigInt(h[k]);
-      return (n % 1000000000000n).toString().padStart(12, '0').replace(/(\d{4})(?=\d)/g, '$1 '); } catch (e) { return ''; }
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.role === 'host' ? mine + '|' + theirs : theirs + '|' + mine))); let n = 0n; for (let k = 0; k < 16; k++) n = n << 8n | BigInt(h[k]);
+      return (n % 10n ** 30n).toString().padStart(30, '0').replace(/(\d{5})(?=\d)/g, '$1 '); } catch (e) { return ''; }
   },
   /* The host can switch the other person to looking only, and can put the whiteboard back to a saved point. A point is saved when
      someone connects and whenever editing is switched back on; "Save now" replaces it. */
@@ -462,7 +470,7 @@ const Share = {
   },
   frame(buf) {
     if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) return; this.missed = 0; if (this.away) { this.note('other side back'); this.away = false; this.button(); this.panel(false); toast('The other person is back.', 2000); }
-    const v = new DataView(buf), id = v.getUint32(0), k = v.getUint32(4), n = v.getUint32(8), data = new Uint8Array(buf, 12); let bytes = data;
+    const v = new DataView(buf), id = v.getUint32(0), k = v.getUint32(4), n = v.getUint32(8), data = new Uint8Array(buf, 12); let bytes = data; if (data.length > FRAME) return;   // no real part is larger, so MAX_MESSAGE holds
     if (n > 1) {
       if (n * FRAME > MAX_MESSAGE || k >= n) return; let p = this.parts.get(id); if (!p) { if (this.parts.size > 8) this.parts.clear(); p = { got: 0, list: new Array(n) }; this.parts.set(id, p); }
       if (p.list.length !== n || p.list[k]) return; p.list[k] = data; if (++p.got < n) return; this.parts.delete(id);

@@ -240,7 +240,7 @@ function drawLinks() {   // dotted line between an image and its note
   for (const n of state.items) { if (n.type !== 'text' || !n.linkedImageId) continue; const i = byId(n.linkedImageId); if (!i) continue;
     const right = n.x + n.width / 2 > i.x + i.width / 2, x1 = right ? i.x + i.width : i.x, x2 = right ? n.x : n.x + n.width, y1 = clamp(n.y + 20, i.y, i.y + i.height), y2 = n.y + 20, m = (x1 + x2) / 2;
     d += `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; }
-  $('links').innerHTML = d ? `<path d="${d}"/>` : '';
+  const box = $('links'); box.textContent = ''; if (d) { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); box.appendChild(p); }   // set as a value, never as markup: the positions come from canvas.json
 }
 function updateSelectionVisuals() {
   itemElements.forEach((el, id) => {
