@@ -249,6 +249,8 @@ For talking something through with one other person. Both of you see and edit th
 
 On a phone, the page is paused while its owner is in another app, for instance to send you the reply code. So the connection is made when they are back on the whiteboard page: paste the code and wait, it connects by itself. The same goes for a pause in the middle of a session: your side says it is waiting, and carries on when they return. After five minutes of silence the session treats them as gone.
 
+Your own workspaces use the same kind of layout in a narrow window: one row at the top, the tools along the bottom, and the Outline opens over the canvas.
+
 Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
 
 **Add a demo whiteboard**, in the share panel while the whiteboard is still empty, puts a few made-up things on it to try together: a welcome note, a list of things to try, a small plan to fill in, a diagram and a game of tic-tac-toe. Undo takes it away again.

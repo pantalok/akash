@@ -33,19 +33,21 @@ function panBy(dx, dy) { cancelAnimationFrame(viewAnim); state.pan.x += dx; stat
 function zoomAt(sx, sy, z) { cancelAnimationFrame(viewAnim); const w = screenToWorld(sx, sy); state.zoom = clamp(z, 0.1, 5); state.pan.x = sx - w.x * state.zoom; state.pan.y = sy - w.y * state.zoom; applyTransform(); scheduleViewSave(); }
 const zoomCenter = (z) => zoomAt(innerWidth / 2, innerHeight / 2, z);
 // Area of the window not covered by the sidebar or bars
-const barTop = () => settings.bar === 'top';
-const clearArea = () => { const top = $('topbar').getBoundingClientRect().bottom, bar = $('context-toolbar').offsetHeight; return { l: ($('sidebar').classList.contains('visible') ? 316 : 16) + 50, t: top + (barTop() ? bar + 22 : 16), r: innerWidth - 16, b: innerHeight - (barTop() ? 84 : Math.max(84, 34 + bar)) }; };
+const barTop = () => settings.bar === 'top' && !smallLayout();
+const smallLayout = () => document.body.classList.contains('phone') || document.body.classList.contains('compact');
+const clearArea = () => { const top = $('topbar').getBoundingClientRect().bottom, bar = $('context-toolbar').offsetHeight; if (smallLayout()) return { l: 10, t: top + 56, r: innerWidth - 10, b: innerHeight - 74 - bar }; return { l: ($('sidebar').classList.contains('visible') ? 316 : 16) + 50, t: top + (barTop() ? bar + 22 : 16), r: innerWidth - 16, b: innerHeight - (barTop() ? 84 : Math.max(84, 34 + bar)) }; };
 function placeBar() { document.body.classList.toggle('bar-top', barTop()); document.body.style.setProperty('--bar-top', $('topbar').offsetTop + $('topbar').offsetHeight + 10 + 'px'); }
 new ResizeObserver(placeBar).observe($('topbar'));   // the search row wraps in narrow windows
 function setBar(v) { setSetting('bar', v); hideTagSuggest(); placeBar(); }
 function bounds(items) { return { l: Math.min(...items.map(i => i.x)), t: Math.min(...items.map(i => i.y)), r: Math.max(...items.map(i => i.x + i.width)), b: Math.max(...items.map(i => i.y + i.height)) }; }
 function zoomToSelection(items, max = 1.5) {
-  if (!items.length) return; const b = bounds(items), a = clearArea();
+  if (!items.length) return; closeSmallOutline(); const b = bounds(items), a = clearArea();
   const z = clamp(Math.min((a.r - a.l - 40) / (b.r - b.l), (a.b - a.t - 40) / (b.b - b.t)), 0.1, max);
   setView({ x: (a.l + a.r) / 2 - (b.l + b.r) / 2 * z, y: (a.t + a.b) / 2 - (b.t + b.b) / 2 * z }, z);
 }
 const zoomToFitAll = () => zoomToSelection(state.items);
 function flyTo(item) {
+  closeSmallOutline();
   const z = state.zoom < 0.5 ? 1 : state.zoom, a = clearArea(), tall = item.height * z > a.b - a.t;
   selectItem(item.id);
   setView({ x: (a.l + a.r) / 2 - (item.x + item.width / 2) * z, y: tall ? a.t + 10 - item.y * z : (a.t + a.b) / 2 - (item.y + item.height / 2) * z }, z);

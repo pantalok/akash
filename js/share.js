@@ -244,7 +244,8 @@ const Share = {
     if (name || again) { try { if (name) localStorage.setItem('akash_share_name', name); else localStorage.removeItem('akash_share_name'); } catch (e) {} }
     if (this.state === 'connected') this.send({ t: 'me', name }); this.panelIfOpen(); return true;
   },
-  phone() { document.body.classList.toggle('phone', this.role === 'guest' && phoneSized.matches); },
+  // Small windows: "phone" is the layout for someone who joins a session, "compact" the one for your own workspaces
+  phone() { const guest = this.role === 'guest', small = phoneSized.matches; document.body.classList.toggle('phone', guest && small); document.body.classList.toggle('compact', !guest && small); },
 
   /* Chat, voice and screen. They use the connection that is already there: chat lines are ordinary messages, and sound and picture are
      added to the same encrypted link between the two browsers. To add them the browsers have to agree on a few more details; those
@@ -663,11 +664,12 @@ $('screen-size').onclick = (e) => { e.target.textContent = $('screen-view').clas
 $('screen-full').onclick = () => { const v = $('screen-video'); if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
 $('screen-video').ondblclick = () => $('screen-size').click();
 document.querySelector('#screen-view .sv-head').addEventListener('pointerdown', (e) => {   // drag the other person's screen out of the way
-  if (e.target.closest('button') || e.button !== 0 || document.body.classList.contains('phone')) return; e.preventDefault();
+  if (e.target.closest('button') || e.button !== 0 || smallLayout()) return; e.preventDefault();
   const view = $('screen-view'), r = view.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
   track(e, { onMove: ev => { view.classList.add('moved'); view.style.left = clamp(ev.clientX - dx, 8 - r.width + 120, innerWidth - 120) + 'px'; view.style.top = clamp(ev.clientY - dy, 8, innerHeight - 40) + 'px'; }, onEnd: () => {} });
 });
 if (window.visualViewport) { const fit = () => document.documentElement.style.setProperty('--vvh', Math.round(visualViewport.height) + 'px'); visualViewport.addEventListener('resize', fit); fit(); }   // keeps the chat above a phone's keyboard
+Share.phone();
 phoneSized.addEventListener('change', () => { Share.phone(); Share.panelIfOpen(); });
 window.addEventListener('pagehide', () => { if (Share.state === 'connected') Share.send({ t: 'bye' }); });
 // An invite link looks like …/#join=CODE. The code is taken out of the address bar straight away.

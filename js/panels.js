@@ -897,6 +897,9 @@ function renderDailyCalendar(body) {
 }
 
 $('sidebar-btn').onclick = () => toggleSidebar();
+// In a small window the Outline lies over the canvas, so it closes when you go to something, and the workspace is switched from there
+function closeSmallOutline() { if (smallLayout() && $('sidebar').classList.contains('visible')) toggleSidebar(false); }
+$('sb-workspace').onclick = () => { toggleCanvasSwitcher(); const r = $('sb-workspace').getBoundingClientRect(); Object.assign($('canvas-switcher').style, { top: r.bottom + 6 + 'px', left: '8px' }); };
 $('sidebar-close').onclick = () => toggleSidebar();
 
 // Tab switching
