@@ -37,9 +37,21 @@ let collapsedGroups = new Set();
 let globalActionsMode = false;
 
 function toggleSidebar(open) {
-  const sb = $('sidebar'), on = typeof open === 'boolean' ? open : !sb.classList.contains('visible');
+  const sb = $('sidebar'), was = sb.classList.contains('visible'), on = typeof open === 'boolean' ? open : !was;
   if (on) { Ed.finish(); renderSidebar(); }
   sb.classList.toggle('visible', on); document.body.classList.toggle('sb-open', on);
+  if (on !== was) makeRoom(on);
+}
+// The Outline opens over the left of the canvas: move what was in view out from under it, and back when it closes (unless the view has changed since)
+let roomMade = null;
+function makeRoom(open) {
+  const made = roomMade; roomMade = null;
+  if (!open) { if (made && made.board === boardId && made.zoom === state.zoom && Math.abs(made.x - state.pan.x) < 1 && Math.abs(made.y - state.pan.y) < 1) setView({ x: state.pan.x - made.dx, y: state.pan.y }, state.zoom); return; }
+  if (innerWidth < 900) return;   // too narrow to have both side by side
+  const z = state.zoom, W = 300, edge = W + 78;   // the panel, then the tool strip beside it
+  const seen = state.items.map(i => ({ l: i.x * z + state.pan.x, r: (i.x + i.width) * z + state.pan.x, t: i.y * z + state.pan.y, b: (i.y + i.height) * z + state.pan.y })).filter(b => b.r > 0 && b.l < innerWidth && b.b > 0 && b.t < innerHeight);
+  const dx = seen.length ? clamp(edge - Math.min(...seen.map(b => b.l)), 0, W) : 0; if (!dx) return;
+  roomMade = { board: boardId, zoom: z, x: state.pan.x + dx, y: state.pan.y, dx }; setView({ x: state.pan.x + dx, y: state.pan.y }, z);
 }
 function getItemPreview(item) {
   if (item.type === 'text') return ((item.content || '').split('\n').find(l => l.trim()) || 'Empty note').replace(/^\s*(- \[[ x?]{1,2}\]|-|\d+\.|#{1,3}|>)\s+/, '').trim().slice(0, 80);

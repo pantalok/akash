@@ -347,7 +347,7 @@ function toggleCanvasSwitcher() {
   open.append(el_('span', 'switcher-action-icon', '\u{1F4C2}'), 'Open or create a folder…');
   open.onclick = () => { panel.classList.remove('visible'); pickFolder(); };
   actions.appendChild(open); list.appendChild(actions);
-  const btn = $('brand-btn').getBoundingClientRect();
+  const btn = ($('brand-btn').offsetWidth ? $('brand-btn') : $('workspace-name')).getBoundingClientRect();   // the brand makes way when the Outline is open in a smaller window
   panel.style.top = (btn.bottom + 6) + 'px'; panel.style.left = btn.left + 'px'; panel.classList.add('visible');
 }
 

@@ -454,6 +454,9 @@
   .tour-actions { display: flex; gap: 6px; }
   #minimap-wrap { position: fixed; bottom: 72px; right: 24px; z-index: 100; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-sm); padding: 4px; line-height: 0; }
   #topbar { transition: left .22s ease; } body.sb-open #topbar { left: 318px; }
+  /* Beside the Outline the top bar stays on one row, so it doesn't cover the canvas: the tabs and the search box give up room, then the brand */
+  @media (min-width: 1220px) { body.sb-open:not(.live) #topbar { flex-wrap: nowrap; } body.sb-open:not(.live) #tabs { flex: 0 1 auto; min-width: 100px; } body.sb-open:not(.live) #search-panel { min-width: 140px; } body.sb-open:not(.live) #search input { min-width: 0; } }
+  @media (min-width: 1220px) and (max-width: 1480px) { body.sb-open:not(.live) .brand { display: none; } }
   #save-status { font: 11px 'JetBrains Mono', monospace; color: var(--ink-faint); padding: 0 10px 0 0; white-space: nowrap; } #save-status.error { color: var(--accent); font-weight: 600; }
   #context-toolbar { left: 24px; right: 24px; transform: translateY(20px); display: flex; justify-content: center; pointer-events: none !important; } #context-toolbar.visible { transform: none; } #context-toolbar .panel { flex-wrap: wrap; justify-content: center; pointer-events: none; } #context-toolbar.visible .panel { pointer-events: auto; }
   /* Optional place under the search row, clear of the Dock or taskbar */
