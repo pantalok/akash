@@ -158,6 +158,7 @@ function makeElement(item) {
   return el;
 }
 function renderAll() {
+  nameImages();
   emptyState.style.display = state.items.length ? 'none' : 'block';
   syncLines();
   const gone = new Set(itemElements.keys()), lockedFrames = state.items.filter(f => f.type === 'frame' && f.locked), minute = Math.floor(Date.now() / 60000), ids = new Set(state.items.map(i => i.id)); let prev = null;
@@ -211,6 +212,7 @@ function updateItemElement(el, item) {
     el.querySelector('.canvaslink-meta').textContent = '\u{1F4C1} ' + (item.targetWorkspaceName || 'Unknown workspace');
   }
   badge(el, 'lock-icon', item.locked, b => { b.textContent = '\u{1F512}'; });
+  const nm = badge(el, 'img-name', item.type === 'image' && item.name); if (nm) nm.textContent = item.name;
   badge(el, 'note-badge', item.type === 'image' && byId(item.noteItemId), b => { b.textContent = '\u{1F4AC}'; b.title = 'Open the note for this image'; });
   badge(el, 'item-pin', item.pinned, b => { b.innerHTML = '<svg viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.5h8a.5.5 0 01.5.5v10.5a.5.5 0 01-.8.4L7 10l-3.7 2.9a.5.5 0 01-.8-.4V2a.5.5 0 01.5-.5z"/></svg>'; });
   const tags = badge(el, 'item-tags', (item.tags || []).length);

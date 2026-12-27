@@ -9,7 +9,7 @@ async function openSearchDb() {
   return searchDb;
 }
 function itemRecord(item) {
-  return { itemId: item.id, type: item.type, content: item.type === 'text' ? (item.content || '') : [item.title, item.text, item.originalName, item.targetItemPreview, ...(item.marks || []).map(m => m.text)].filter(Boolean).join('\n'),   // what is written on an image's marks is searchable too
+  return { itemId: item.id, type: item.type, content: item.type === 'text' ? (item.content || '') : [item.name, item.title, item.text, item.originalName, item.targetItemPreview, ...(item.marks || []).map(m => m.text)].filter(Boolean).join('\n'),   // what is written on an image's marks is searchable too
     tags: (item.tags || []).join(' '), tagList: item.tags || [], preview: getItemPreview(item), pinned: !!item.pinned, todos: noteTodos(item), asks: itemAsks(item), people: itemPeople(item), modifiedAt: item.modifiedAt || item.createdAt || 0 };
 }
 // Arrows, pen strokes and shapes without words have nothing to find, unless they carry a tag

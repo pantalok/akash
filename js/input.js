@@ -34,6 +34,7 @@ const CMDS = [
   { id: 'edit', g: 'Edit', label: 'Edit note / name frame / open file', keys: ['Enter', 'F2'], need: 1, run: () => { const i = one(); if (i) openItem(i, true); } },
   { id: 'nudge', g: 'Edit', label: 'Nudge (Shift = 10×). Nothing selected: pan', keys: ['Arrows'], hidden: true, native: true },
   { id: 'annotate', g: 'Edit', label: 'Draw on image…', need: 1, run: () => { const i = one(); if (i && i.type === 'image') openMarks(i); else toast('Select one image first', 1600); } },
+  { id: 'renameImage', g: 'Edit', label: 'Rename image…', need: 1, run: () => { const i = one(); if (i && i.type === 'image') renameImage(i); else toast('Select one image first', 1600); } },
   { id: 'front', g: 'Edit', label: 'Bring to front', keys: [']'], need: 1, run: () => restack(true) },
   { id: 'back', g: 'Edit', label: 'Send to back', keys: ['['], need: 1, run: () => restack(false) },
   { id: 'frameSel', g: 'Edit', label: 'Frame the selection', keys: ['Mod+Alt+G'], need: 1, run: frameSelection },
@@ -43,6 +44,11 @@ const CMDS = [
   { id: 'tags', g: 'Organize', label: 'Edit tags', keys: ['#'], need: 1, run: () => { $('tag-input').focus(); } },
   { id: 'action', g: 'Organize', label: 'Mark as action item', keys: ['A'], need: 1, run: () => toggleTag('action') },
   { id: 'followUp', g: 'Organize', label: 'Follow up (whole note or image)', keys: ['Q'], need: 1, run: () => toggleTag('followup') },
+  { id: 'agentNote', g: 'Organize', label: 'New note for the agent (starts with @agent)', run: () => agentNote(false) },
+  { id: 'agentRules', g: 'Organize', label: 'New standing instructions for the agent', run: () => agentNote(true) },
+  { id: 'askAgent', g: 'Organize', label: 'Ask the agent… (look at the selection, do this, with this context)', run: () => askAgent() },
+  { id: 'askCopy', g: 'Organize', label: 'Copy the prompt of this request for the agent', need: 1, run: () => { const i = one(); if (isAsk(i)) copyAskPrompt(i); else toast('Select one request made with “Ask the agent” first', 2500); } },
+  { id: 'toAgent', g: 'Organize', label: 'Hand to the agent (adds @agent)', need: 1, run: () => toggleTag('@agent') },
   { id: 'doneTag', g: 'Organize', label: 'Mark as done', keys: ['Mod+Enter'], need: 1, run: () => toggleTag('done') },
   { id: 'due', g: 'Organize', label: 'Set due date…', keys: ['Shift+D'], need: 1, run: setDue },
   { id: 'pin', g: 'Organize', label: 'Bookmark', keys: ['P'], need: 1, run: () => { const s = editable(); pushUndo(); const on = !s.every(i => i.pinned); s.forEach(i => { i.pinned = on; }); renderAll(); scheduleSave(); toast(on ? 'Bookmarked' : 'Bookmark removed', 1200); } },
@@ -75,6 +81,8 @@ const CMDS = [
   { id: 'save', g: 'File', label: 'Save now (it also saves by itself)', keys: ['Mod+S'], ctx: 'any', run: async () => { if (await saveNow()) toast('Saved', 1000); } },
   { id: 'exportMd', g: 'File', label: 'Export notes as Markdown', run: () => exportMarkdown() },
   { id: 'restore', g: 'File', label: 'Restore a backup…', run: restoreBackup },
+  { id: 'freeSpace', g: 'File', label: 'Free up space…', run: () => freeSpace() },
+  { id: 'agentFiles', g: 'File', label: 'Agent files: switch writing them on or off', run: () => setAgentFiles(settings.agent === 'off' ? 'on' : 'off') },
   { id: 'fitNotes', g: 'File', label: 'Tidy up: fit notes to their text', run: () => { const t = selectedItems().filter(i => i.type === 'text'), all = t.length ? t : state.items.filter(i => i.type === 'text'); pushUndo(); all.forEach(i => { if (i.layout === 'auto') return bestFit(i); delete i.manualH; fitNote(i); if (i.height > readArea().h) bestFit(i); }); renderAll(); scheduleSave(); toast('Fitted ' + all.length + ' notes'); } },
   { id: 'clearAll', g: 'File', label: 'Clear the canvas…', run: async () => { if (!state.items.length) return; if (await dialog({ title: 'Clear the canvas?', message: `Removes all ${state.items.length} items. You can undo this until you close the tab.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Clear', value: true, primary: true }] })) { pushUndo(); state.items = []; state.selectedIds.clear(); renderAll(); scheduleSave(); } } },
   { id: 'clearBoard', g: 'File', label: 'Clear this whiteboard…', run: () => clearBoard() },
@@ -494,14 +502,71 @@ window.addEventListener('paste', async (e) => {
 
 /* ── Images and files ── */
 function docIcon(name) { const x = (name || '').split('.').pop().toLowerCase(); return x === 'pdf' ? '📕' : /^docx?$/.test(x) ? '📘' : x === 'md' ? '📓' : '📄'; }
-async function imageSize(blob) { try { const b = await createImageBitmap(blob); const s = { w: b.width, h: b.height }; b.close(); return s; } catch (e) { return { w: 300, h: 200 }; } }
+/* Pictures are stored smaller than they arrive, without holding up the paste: the browser packs them off the main thread.
+   PNG (every screenshot) becomes WebP: 'exact' keeps every pixel, 'small' also allows a version that only looks the same, when that is smaller.
+   JPEG, GIF, WebP and SVG are kept as they are; only a JPEG larger than PIC_MAX on a side is scaled down. */
+const PIC_MAX = 4096, PIC_EXT = { 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+async function slimImage(f) {
+  const keep = { blob: f, ext: PIC_EXT[f.type] || 'png', w: 300, h: 200 }; let bmp;
+  try { bmp = await createImageBitmap(f); } catch (e) { return keep; }
+  keep.w = bmp.width; keep.h = bmp.height;
+  try {
+    const big = Math.max(bmp.width, bmp.height) > PIC_MAX, png = /^image\/(png|bmp)$/.test(f.type), jpg = f.type === 'image/jpeg';
+    if (settings.pics === 'original' || !(png || (jpg && big)) || (f.size < 40000 && !big)) return keep;
+    const k = Math.min(1, PIC_MAX / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const type = png ? 'image/webp' : 'image/jpeg', pack = (q) => new Promise(r => c.toBlob(r, type, q)); let blob = await pack(png ? 1 : 0.88);   // WebP at quality 1 is lossless in Chrome and Edge
+    if (png && settings.pics === 'small') { const lossy = await pack(0.9); if (lossy && blob && lossy.size < blob.size) blob = lossy; }   // text packs best lossless, a photo does not: keep whichever is smaller
+    if (!blob || blob.type !== type || blob.size > f.size * 0.9) return keep;   // a browser that can't write WebP hands back a PNG
+    return { blob, ext: png ? 'webp' : 'jpg', w: c.width, h: c.height };
+  } catch (e) { return keep; } finally { bmp.close(); }
+}
+async function fileHash(blob) { try { if (!crypto.subtle || blob.size > 6e7) return ''; return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
+const fmtSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(n ? 1 : 0, Math.round(n / 1024)) + ' KB';
+/* Free up space: files in images/ and files/ that nothing uses any more are deleted, and PNG pictures are stored again as WebP.
+   A file that a backup still names is left alone, so every backup can be restored whole; it can go once that backup has aged out. */
+async function freeSpace() {
+  if (!(storage instanceof FolderStorage)) { toast('Nothing is kept on disk here'); return; }
+  await Ed.finish(); if (dirty && !await saveNow()) { toast('Save first: the latest changes could not be saved', 4000); return; }
+  const st = storage, FILE = /"file"\s*:\s*"([^"\\]+)"/g, used = new Set(), backed = new Set(), scan = (text, into) => { if (typeof text === 'string') for (const m of text.matchAll(FILE)) into.add(m[1]); };
+  const stacks = () => [undoStack, redoStack, ...syncBoard().flatMap(b => [b.undo || [], b.redo || []])];
+  scan(JSON.stringify(syncBoard().map(b => b.items)), used); stacks().forEach(s => s.forEach(u => scan(u, used)));   // what undo could bring back counts as used
+  try { for (const name of await st.listBackups()) scan(await (await st.readFrom('backups', name)).text(), backed); } catch (e) { toast('A backup could not be read, so nothing was removed: ' + e.message, 6000); return; }
+  const all = []; for (const folder of ['images', 'files']) { try { for await (const [name, h] of (await st.dir.getDirectoryHandle(folder)).entries()) if (h.kind === 'file' && name[0] !== '.') all.push({ folder, name, size: (await h.getFile()).size }); } catch (e) {} }
+  const sum = (l) => l.reduce((n, f) => n + f.size, 0), unused = all.filter(f => !used.has(f.name) && !backed.has(f.name)), kept = all.filter(f => !used.has(f.name) && backed.has(f.name));
+  const shown = new Set(syncBoard().filter(b => !b.temp).flatMap(b => b.items).filter(i => i.type === 'image').map(i => i.file)), shrink = settings.pics === 'original' ? [] : all.filter(f => f.folder === 'images' && shown.has(f.name) && /\.(png|bmp)$/i.test(f.name) && f.size >= 100000);
+  const total = `Pictures and files here take ${fmtSize(sum(all))}.`, later = kept.length ? ` ${kept.length === 1 ? '1 file' : kept.length + ' files'} (${fmtSize(sum(kept))}) no longer on the canvas ${kept.length === 1 ? 'is' : 'are'} still named in a backup, and can go once the backups are two weeks older.` : '';
+  if (!unused.length && !shrink.length) { await dialog({ title: 'Nothing to free right now', message: total + ' All of it is in use.' + later, buttons: [{ label: 'OK', value: null, primary: true }] }); return; }
+  const what = await dialog({ title: 'Free up space', message: total + (unused.length ? ` ${unused.length === 1 ? '1 file is' : unused.length + ' files are'} used by nothing any more, not even a backup (${fmtSize(sum(unused))}).` : '') + (shrink.length ? ` ${shrink.length === 1 ? '1 PNG picture' : shrink.length + ' PNG pictures'} (${fmtSize(sum(shrink))}) can be stored smaller as WebP${settings.pics === 'small' ? '' : ', without changing a pixel'}.` : '') + later,
+    buttons: [{ label: 'Cancel', value: null }, ...(unused.length && shrink.length ? [{ label: 'Only delete unused', value: 'delete' }] : []), { label: unused.length && shrink.length ? 'Delete and shrink' : unused.length ? 'Delete unused' : 'Shrink pictures', value: shrink.length ? 'both' : 'delete', primary: true }] });
+  if (!what || storage !== st) return; let freed = 0, saved = 0, waiting = 0; const drop = async (f) => { try { await (await st.dir.getDirectoryHandle(f.folder)).removeEntry(f.name); freed += f.size; return true; } catch (e) { return false; } };
+  for (const f of unused) await drop(f); const deleted = freed;
+  if (what === 'both') {
+    const swapped = []; let n = 0;
+    for (const f of shrink) {
+      toast(`Shrinking pictures… ${++n} of ${shrink.length}`, 60000);
+      try {
+        const s = await slimImage(await st.readFrom('images', f.name)); if (storage !== st) return; if (s.ext === 'png') continue;
+        const name = `img-${uid()}.${s.ext}`, url = URL.createObjectURL(s.blob); await st.writeTo('images', name, s.blob); st.urlCache.set(name, url); f.now = s.blob.size;
+        syncBoard().forEach(b => b.items.forEach(i => { if (i.type === 'image' && i.file === f.name) { i.file = name; if (i.naturalWidth !== s.w) { i.naturalWidth = s.w; i.naturalHeight = s.h; } const el = b.id === boardId && itemElements.get(i.id); if (el) el.querySelector('img').src = url; } }));
+        const from = JSON.stringify(f.name), to = JSON.stringify(name); stacks().forEach(s => s.forEach((u, k) => { if (typeof u === 'string' && u.includes(from)) s[k] = u.split('"file":' + from).join('"file":' + to); }));   // undo must not bring the old file name back
+        swapped.push(f);
+      } catch (e) { console.warn('Not shrunk:', f.name, e); }
+    }
+    if (swapped.length) { renderAll(); scheduleSave(); if (!await saveNow()) { toast('The smaller pictures are in place, but the canvas could not be saved, so the old files were kept.', 6000); return; } }
+    for (const f of swapped) { if (backed.has(f.name)) waiting += f.size; else if (await drop(f)) saved += f.size - f.now; }   // the old file goes only when no backup needs it
+  }
+  toast([deleted && 'Deleted ' + fmtSize(deleted) + ' of unused files.', saved && 'Pictures now take ' + fmtSize(saved) + ' less.', waiting && `${fmtSize(waiting)} of old pictures is still named in backups: run this again in two weeks to remove it.`].filter(Boolean).join(' ') || 'Nothing could be made smaller.', 8000);
+}
 async function addFiles(files, x, y) {
   const target = storage, made = [];
   for (const f of files) {
     try {
       if (f.type.startsWith('image/')) {
-        const ext = { 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' }[f.type] || 'png', name = `img-${uid()}.${ext}`, d = await imageSize(f), k = Math.min(1, 800 / Math.max(d.w, d.h)); await target.writeImage(name, f);
-        made.push({ id: uid(), type: 'image', x, y, width: Math.round(d.w * k), height: Math.round(d.h * k), naturalWidth: d.w, naturalHeight: d.h, file: name, originalName: f.name && f.name !== 'image.png' ? f.name : undefined, tags: [], createdAt: Date.now(), modifiedAt: Date.now() }); x += Math.round(d.w * k) + 20;
+        const hash = Share.holds() ? '' : await fileHash(f), twin = hash && allItems().find(i => i.type === 'image' && i.hash === hash && i.naturalWidth && target.getImageUrl(i.file)); let name, w, h;
+        if (twin) { name = twin.file; w = twin.naturalWidth; h = twin.naturalHeight; }   // the same picture again: one file serves both
+        else { const s = await slimImage(f); name = `img-${uid()}.${s.ext}`; w = s.w; h = s.h; await target.writeImage(name, s.blob); }
+        const k = Math.min(1, 800 / Math.max(w, h));
+        made.push({ id: uid(), type: 'image', x, y, width: Math.round(w * k), height: Math.round(h * k), naturalWidth: w, naturalHeight: h, file: name, originalName: f.name && f.name !== 'image.png' ? f.name : undefined, ...(hash ? { hash } : {}), tags: [], createdAt: Date.now(), modifiedAt: Date.now() }); x += Math.round(w * k) + 20;
       } else { const name = `doc-${uid()}.${(f.name.split('.').pop() || 'bin').toLowerCase()}`; await target.writeTo('files', name, f); made.push({ id: uid(), type: 'file', x, y, width: 260, height: 60, file: name, originalName: f.name, tags: [], createdAt: Date.now(), modifiedAt: Date.now() }); y += 80; }
     } catch (e) { toast('Could not store “' + f.name + '”: ' + e.message, 5000); }
   }
@@ -542,7 +607,7 @@ function renderMarkStage() {
   $('lb-side').querySelectorAll('.lb-row').forEach(r => r.classList.toggle('hot', r.dataset.mark === lbHot));
 }
 function renderMarkList(focusId) {
-  const item = byId(lbId), side = $('lb-side'); if (!item || item.type !== 'image') { closeOverlays(); return; } side.innerHTML = ''; side.appendChild(el_('h3', '', 'Marks on this image'));
+  const item = byId(lbId), side = $('lb-side'); if (!item || item.type !== 'image') { closeOverlays(); return; } side.innerHTML = ''; const head = el_('h3', '', 'Marks on '); const nameBtn = el_('button', 'lb-name', item.name || 'this image'); nameBtn.title = 'Rename this image'; nameBtn.onclick = () => renameImage(item); head.appendChild(nameBtn); side.appendChild(head);
   const marks = item.marks || [], change = (fn) => { pushUndo(); fn(); item.modifiedAt = Date.now(); scheduleSave(); renderMarkStage(); renderMarkList(); };
   side.appendChild(el_('p', 'lb-hint', marks.length ? 'Write what you want to ask or check. Add an @name to say who to ask.' : 'Drag on the picture to mark a part you want to look into or ask about. Each mark can carry a question and an @name, and is listed under Follow-ups.'));
   marks.forEach((m, i) => {
@@ -551,8 +616,9 @@ function renderMarkList(focusId) {
     const del = el_('button', 'lb-x', '×'); del.title = 'Remove this mark'; del.onclick = () => change(() => { item.marks = item.marks.filter(x => x !== m); if (!item.marks.length) delete item.marks; });
     const ask = el_('button', 'lb-btn' + (m.ask ? ' on' : ''), 'Follow up'); ask.title = 'List this mark under Follow-ups'; ask.onclick = () => change(() => { m.ask = !m.ask; if (!m.ask) delete m.done; });
     const done = el_('button', 'lb-btn' + (m.done ? ' on' : ''), m.done ? '✓ Done' : 'Done'); done.disabled = !m.ask; done.onclick = () => change(() => { m.done = !m.done; });
+    const mine = namesIn(m.text).some(n => AGENT_NAMES.has(n)), ai = el_('button', 'lb-btn' + (mine ? ' on' : ''), '@agent'); ai.title = 'Hand this mark to the agent: it is listed first in the agent’s brief'; ai.onclick = () => change(() => { m.text = mine ? (m.text || '').replace(/(^|\s)@(agent|ai)\b/gi, '').trim() : ((m.text || '').trim() + ' @agent').trim(); });
     row.onmouseenter = () => { if (lbHot !== m.id && !lbDraft) { lbHot = m.id; renderMarkStage(); } };
-    line.append(el_('span', 'mark-n' + (m.done ? ' done' : m.ask ? '' : ' plain'), i + 1), t, del); opts.append(ask, done); row.append(line, opts); side.appendChild(row);
+    line.append(el_('span', 'mark-n' + (m.done ? ' done' : m.ask ? '' : ' plain'), i + 1), t, del); opts.append(ask, done, ai); row.append(line, opts); side.appendChild(row);
     if (m.id === focusId) setTimeout(() => t.focus());
   });
 }
@@ -590,7 +656,7 @@ function buttonMenu(btn, entries) { if (menuAnchor === btn) { closeMenu(); retur
 function canvasMenu(x, y) {
   const w = screenToWorld(x, y), put = () => { mousePos.x = x; mousePos.y = y; };
   openMenu(x, y, [{ cmd: 'note', label: 'New note here', run: () => addText(w.x, w.y) }, { cmd: 'frame', label: 'Frame here', run: () => addFrame({ x: w.x, y: w.y, width: 480, height: 320 }) }, { cmd: 'image', run: () => { put(); runCmd('image'); } }, { cmd: 'file', run: () => { put(); runCmd('file'); } }, '-',
-    itemClipboard && { label: 'Paste items', hint: keysOf('paste'), run: () => pasteItems(itemClipboard, w) }, canvasLinkClipboard && { label: 'Paste link', run: () => createCanvasLink(w.x, w.y, canvasLinkClipboard) }, '-', { cmd: 'selectAll' }, { cmd: 'fit' }, { cmd: 'palette', label: 'Command palette' }]);
+    itemClipboard && { label: 'Paste items', hint: keysOf('paste'), run: () => pasteItems(itemClipboard, w) }, canvasLinkClipboard && { label: 'Paste link', run: () => createCanvasLink(w.x, w.y, canvasLinkClipboard) }, '-', { label: 'Note for the agent', run: () => { put(); agentNote(false); } }, { cmd: 'askAgent', label: 'Ask the agent…' }, '-', { cmd: 'selectAll' }, { cmd: 'fit' }, { cmd: 'palette', label: 'Command palette' }]);
 }
 function itemMenu(x, y, item) {
   if (item.locked) { openMenu(x, y, [{ label: 'Unlock', run: () => setLocked([item], false) }, { cmd: 'unlockAll' }]); return; }
@@ -602,12 +668,12 @@ function itemMenu(x, y, item) {
   const arranging = [...[['grid', 'Arrange in a grid'], ['row', 'Arrange in a row'], ['column', 'Stack in a column'], ['left', 'Align left edges'], ['top', 'Align top edges']].map(([k, label]) => ({ label, run: () => arrange(s, k) })), { label: 'Scale together', run: () => enterScaleMode(s) }, '-', { cmd: 'frameSel', label: 'Put in a frame' }];
   const rest = [solo && { cmd: 'copyLink', label: 'Copy link' }, { cmd: 'pin', label: s.every(i => i.pinned) ? 'Remove bookmark' : 'Bookmark' }, texts.length && { cmd: 'collapse', label: texts.every(i => i.collapsed) ? 'Expand' : 'Collapse' }, texts.length && { cmd: 'bestFit', label: 'Best fit for reading' }, cols && { node: cols }, '-',
     solo && { cmd: 'frameSel', label: 'Put in a frame' }, { cmd: 'front' }, { cmd: 'back' }, { cmd: 'lock' }, '-', { cmd: 'fitSel' }, texts.length && { label: 'Export as Markdown', run: () => exportMarkdown(texts) }];
-  openMenu(x, y, [solo && solo.type === 'image' && { label: byId(solo.noteItemId) ? 'Open its note' : 'Write a note for this image', hint: keysOf('edit'), run: () => imageNote(solo) }, solo && solo.type === 'image' && { cmd: 'annotate', label: 'Draw on it…' }, solo && solo.type !== 'image' && !isInk(solo) && { cmd: 'edit', label: { text: 'Edit', frame: 'Rename', file: 'Open', canvaslink: 'Follow link', shape: 'Edit text' }[solo.type] }, '-',
-    { cmd: 'cut' }, { cmd: 'copy' }, { cmd: 'duplicate' }, '-', { cmd: 'tags' }, { cmd: 'action', label: s.every(isActionItem) ? 'Remove action tag' : 'Mark as action' }, { cmd: 'followUp', label: s.every(i => hasTag(i, 'followup')) ? 'Remove follow-up' : 'Follow up' }, s.some(i => isActionItem(i) || hasTag(i, 'followup')) && { cmd: 'doneTag', label: s.every(isActionDone) ? 'Mark as open' : 'Mark as done' }, { cmd: 'due' }, sw && { node: sw }, '-',
+  openMenu(x, y, [solo && solo.type === 'image' && { label: byId(solo.noteItemId) ? 'Open its note' : 'Write a note for this image', hint: keysOf('edit'), run: () => imageNote(solo) }, solo && solo.type === 'image' && { cmd: 'annotate', label: 'Draw on it…' }, solo && solo.type === 'image' && { cmd: 'renameImage', label: 'Rename “' + (solo.name || 'image') + '”…' }, solo && solo.type !== 'image' && !isInk(solo) && { cmd: 'edit', label: { text: 'Edit', frame: 'Rename', file: 'Open', canvaslink: 'Follow link', shape: 'Edit text' }[solo.type] }, '-',
+    { cmd: 'cut' }, { cmd: 'copy' }, { cmd: 'duplicate' }, '-', { cmd: 'tags' }, { cmd: 'action', label: s.every(isActionItem) ? 'Remove action tag' : 'Mark as action' }, { cmd: 'followUp', label: s.every(i => hasTag(i, 'followup')) ? 'Remove follow-up' : 'Follow up' }, s.some(i => isActionItem(i) || hasTag(i, 'followup')) && { cmd: 'doneTag', label: s.every(isActionDone) ? 'Mark as open' : 'Mark as done' }, { cmd: 'due' }, solo && isAsk(solo) ? { cmd: 'askCopy', label: 'Copy prompt for the agent' } : { cmd: 'askAgent', label: many ? 'Ask the agent about these…' : 'Ask the agent about this…' }, !isInk(item) && !(solo && isAsk(solo)) && { cmd: 'toAgent', label: s.every(i => hasTag(i, '@agent')) ? 'Take back from the agent' : 'Hand to the agent' }, sw && { node: sw }, '-',
     many && { label: 'Arrange', hint: '▸', run: () => subMenu(arranging) }, { label: 'More', hint: '▸', run: () => subMenu(rest) }, '-', { cmd: 'delete', danger: true }]);
 }
 $('add-menu-btn').onclick = () => buttonMenu($('add-menu-btn'), [{ cmd: 'note', label: 'Note' }, { cmd: 'image', label: 'Image…' }, { cmd: 'file', label: 'File…' }, '-', { cmd: 'frame', label: 'Frame' }, { cmd: 'newTab' }]);   // shapes, arrows and the pen are in the strip on the left
-$('tidy-btn').onclick = () => buttonMenu($('tidy-btn'), [!document.body.classList.contains('guest') && { cmd: 'open' }, { cmd: 'exportMd' }, { cmd: 'restore' }, '-', { header: 'Tidy up' }, { cmd: 'fitNotes', label: 'Fit notes to their text' }, { cmd: 'unlockAll' }, '-', boardId !== 'main' ? { cmd: 'clearBoard', danger: true } : { cmd: 'clearAll', danger: true }]);
+$('tidy-btn').onclick = () => buttonMenu($('tidy-btn'), [!document.body.classList.contains('guest') && { cmd: 'open' }, { cmd: 'exportMd' }, { cmd: 'restore' }, '-', { header: 'Tidy up' }, !document.body.classList.contains('guest') && { cmd: 'freeSpace' }, { cmd: 'fitNotes', label: 'Fit notes to their text' }, { cmd: 'unlockAll' }, '-', boardId !== 'main' ? { cmd: 'clearBoard', danger: true } : { cmd: 'clearAll', danger: true }]);
 document.querySelectorAll('[data-cmd]').forEach(b => { const c = CMD[b.dataset.cmd]; b.setAttribute('aria-label', c.label); b.onclick = () => runCmd(b.dataset.cmd); });
 $('done-btn').onclick = () => Ed.finish();
 $('fmt-block').onchange = (e) => { const v = e.target.value; e.target.blur(); Ed.restore(); Ed.setBlock(v, false); };
@@ -671,6 +737,7 @@ function openSheet() {
   const mouse = (k) => (v) => { if (!keyFile) return setSetting(k, v); return changeKeys(n => { n[k] = v; }); };
   pick('Shortcuts', { simple: 'Simple: just the familiar ones', all: 'All' }, keySource().preset, v => changeKeys(n => { n.preset = v; }));
   pick('Scroll wheel', { pan: 'Moves the canvas', zoom: 'Zooms (handy with a mouse)' }, opt('wheel'), mouse('wheel')); pick('Drag empty space', { select: 'Selects', pan: 'Moves the canvas' }, opt('drag'), mouse('drag')); pick('Tag and format bar', { bottom: 'Bottom', top: 'Top' }, settings.bar, setBar);
+  pick('Pasted pictures', { exact: 'Stored smaller, every pixel kept', small: 'Stored smallest (photos may lose a little)', original: 'Stored as they arrive' }, settings.pics === 'small' || settings.pics === 'original' ? settings.pics : 'exact', v => setSetting('pics', v)); pick('Files for an AI agent', { on: 'Written to the “agent” folder', off: 'Off' }, settings.agent === 'off' ? 'off' : 'on', setAgentFiles);
   const btn = (t, f) => { const b = el_('button', 'btn sheet-btn', t); b.onclick = f; set.appendChild(b); }; btn(customizing ? 'Done' : 'Choose your own keys…', () => { customizing = !customizing; recording = null; openSheet(); box.scrollTop = 0; });
   box.appendChild(set);
   const cols = el_('div', 'sheet-cols'), row = (a, keys, kb) => { const r = el_('div', 'sheet-row'), k = el_('span'); (Array.isArray(keys) ? keys : [keys]).forEach((x, i) => { if (i) k.append(' / '); k.append(kb ? el_('kbd', '', x) : x); }); r.append(el_('span', '', a), k); return r; };

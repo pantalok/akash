@@ -175,7 +175,7 @@ const phoneSized = window.matchMedia('(max-width: 760px), (pointer: coarse) and 
 /* Everything the other side sends is rebuilt here before it is used: only known kinds of value get through, each with the type and
    size it should have. What is left can still be wrong (a box in an odd place), but it cannot be something the page does not expect. */
 const ITEM_ID = /^[\w-]{1,40}$/, PEER_FILE = /^[\w-][\w.-]{0,70}\.(png|jpe?g|gif|webp)$/i;   // pictures from the other side: plain bitmap formats only (an SVG file can carry a script)
-const ITEM_TEXT = { content: 2e5, contentHtml: 4e5, text: 5000, title: 300, originalName: 200, kind: 20, stroke: 20, dash: 20, head: 20, bgColor: 30, fontFamily: 80, layout: 40 };
+const ITEM_TEXT = { content: 2e5, contentHtml: 4e5, text: 5000, title: 300, originalName: 200, name: 60, kind: 20, stroke: 20, dash: 20, head: 20, bgColor: 30, fontFamily: 80, layout: 40 };
 const ITEM_NUM = ['modifiedAt', 'createdAt', 'manualH', 'cols', 'flip', 'fontSize', 'sw'], ITEM_BOOL = ['collapsed', 'pinned', 'autoSize'], ITEM_REF = ['fromId', 'toId', 'noteItemId', 'linkedImageId'];
 const tagList = (v) => (Array.isArray(v) ? v : []).filter(t => typeof t === 'string' && t.length < 80).slice(0, 40);
 function cleanMark(m) {   // a mark drawn on a picture

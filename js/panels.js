@@ -55,7 +55,7 @@ function makeRoom(open) {
 }
 function getItemPreview(item) {
   if (item.type === 'text') return ((item.content || '').split('\n').find(l => l.trim()) || 'Empty note').replace(/^\s*(- \[[ x?]{1,2}\]|-|\d+\.|#{1,3}|>)\s+/, '').trim().slice(0, 80);
-  if (item.type === 'image') { const n = byId(item.noteItemId); return item.originalName || (n && 'Image: ' + getItemPreview(n)) || ((item.tags || []).length ? 'Image #' + item.tags.join(' #') : 'Image'); }
+  if (item.type === 'image') { const n = byId(item.noteItemId); const rest = item.originalName || (n && getItemPreview(n)) || ((item.tags || []).length ? '#' + item.tags.join(' #') : ''); return item.name ? item.name + (rest ? ' · ' + rest : '') : rest || 'Image'; }
   if (item.type === 'frame') return item.title || 'Untitled frame';
   if (item.type === 'canvaslink') return (item.targetItemPreview || 'Link') + ' → ' + (item.targetWorkspaceName || '');
   if (item.type === 'shape') return (item.text || '').trim().replace(/\s+/g, ' ').slice(0, 80) || SHAPE_NAMES[item.kind] || 'Shape';

@@ -1,5 +1,5 @@
 /* Ak@sh · js/core.js
-   No build step: index.html loads css/app.css and the nine files in js/ in the order below (search for "── Name" to jump).
+   No build step: index.html loads css/app.css and the ten files in js/ in the order below (search for "── Name" to jump).
 
 
    Foundations   Preferences · Toast + dialog · IndexedDB helpers · Workspace folder on disk · App state · Saving · Workspaces · Back / forward
@@ -10,6 +10,7 @@
    Board         Tabs of a workspace · Shapes, arrows and pen strokes · Drawing tools
    Share         Sharing a whiteboard with one other person
    Sample        Example workspaces (the "See an example" button)
+   Agent         Names for images · The agent/ folder: manifest, brief, events, marked images, replies
    Panels        Action Item Helpers · Sidebar / Outline · Daily View · Search · Tour
 
    Three rules the code relies on:
@@ -30,7 +31,7 @@ const el_ = (tag, cls, text) => { const e = document.createElement(tag); if (cls
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /* ── Preferences (per browser) ── */
-const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', custom: {} }, (() => { try { const v = JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })());
+const settings = Object.assign({ wheel: 'pan', drag: 'select', bar: 'bottom', keys: 'simple', agent: 'on', pics: 'exact', custom: {} }, (() => { try { const v = JSON.parse(localStorage.getItem('akash_v2_settings') || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })());
 let keyFile = null;   // keys.json of the open workspace; it wins over the settings kept in this browser
 const MOUSE_OPTS = { wheel: ['pan', 'zoom'], drag: ['select', 'pan'] };
 const opt = (k) => keyFile && MOUSE_OPTS[k].includes(keyFile[k]) ? keyFile[k] : settings[k];
@@ -86,7 +87,7 @@ const idbGet = (db, store, key) => idbReq(db.transaction(store, 'readonly').obje
 const idbSet = (db, store, key, value) => idbReq(db.transaction(store, 'readwrite').objectStore(store).put(value, key));
 
 /* ── Workspace folder on disk ──
-   canvas.json · images/ · files/ · backups/ (one per day, newest 14 kept) */
+   canvas.json · images/ · files/ · backups/ (one per day, newest 14 kept) · agent/ (for a local AI agent, see js/agent.js) */
 class FolderStorage {
   constructor(dirHandle) { this.dir = dirHandle; this.urlCache = new Map(); this.lastMod = null; this.queue = Promise.resolve(); }
   // Returns null for a brand-new folder. Throws if canvas.json exists but cannot be read, so it is never mistaken for empty.
@@ -194,7 +195,7 @@ async function saveNow() {
     await st.saveCanvas(text);
     if (st !== storage) return true;
     dirty = saveTimer !== null; setSaveStatus(dirty ? 'saving' : 'saved');
-    if (key !== lastSavedContent) { lastSavedContent = key; scheduleIndex(); }
+    if (key !== lastSavedContent) { lastSavedContent = key; scheduleIndex(); Agent.schedule(); }
     return true;
   } catch (e) {
     if (st !== storage) return false;
@@ -308,7 +309,8 @@ async function bootCanvas(next, proj) {
   hubUI.classList.remove('visible'); appUI.style.display = 'block';
   $('workspace-name').textContent = next.dir.name; $('workspace-name').title = next.dir.name;
   document.title = 'Ak@sh — ' + next.dir.name; setSaveStatus('saved');
-  renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next);
+  const named = nameImages(true);   // images from before they had names get one now
+  renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next); if (named) scheduleSave(); Agent.boot();
   next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
   indexCurrentWorkspace().then(reindexAll).catch(() => {});
   if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done') && !(next instanceof MemoryStorage) && !(proj && proj.sample)) setTimeout(startTour, 400);   // not over the example, which is there to be looked at
