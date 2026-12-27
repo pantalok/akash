@@ -573,7 +573,7 @@
   body.compact #search-panel:focus-within, body.compact #search-panel:has(.clear-search.visible) { position: absolute; left: 0; right: 0; max-width: none; z-index: 2; } body.compact #search-panel:focus-within #global-search-toggle { display: flex; } body.compact #search .clear-search.visible { display: inline-flex; }
   body.compact #context-toolbar [data-cmd="barPlace"] { display: none; }
   /* With a mouse there is no swiping sideways: the bar wraps, and all the tools fit */
-  @media (pointer: fine) { body.compact #context-toolbar .panel { flex-wrap: wrap; overflow: visible; } body.compact #toolstrip .btn { width: 40px; min-width: 40px; } }
+  @media (pointer: fine) { body.compact #context-toolbar :is(.panel, #edit-controls, #draw-controls) { flex-wrap: wrap; } body.compact #context-toolbar .panel { overflow: visible; } body.compact #toolstrip .btn { width: 40px; min-width: 40px; } }
   body.compact #sidebar { width: min(340px, 100vw); } body.compact #sb-workspace { display: inline-flex; padding: 6px 12px; margin: 2px 0 8px; border: 1px solid var(--line-strong); }
   body.compact .empty-state::after { content: "Tap the note tool below to write, or pick another to draw. Two fingers move and zoom."; }
   body.compact #lightbox { flex-direction: column; } body.compact #lb-main { padding: 10px; } body.compact #lb-tools { flex-wrap: wrap; justify-content: center; } body.compact #lb-stage img { max-width: calc(100vw - 20px); max-height: 46vh; } body.compact #lb-side { width: auto; max-height: 40vh; }
