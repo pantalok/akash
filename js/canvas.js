@@ -140,7 +140,7 @@ function cullItems() {
     const el = itemElements.get(item.id); if (!el) continue;
     const x = item.x * state.zoom + state.pan.x, y = item.y * state.zoom + state.pan.y;
     const show = item.id === Ed.id || (x + item.width * state.zoom + pad > 0 && x - pad < vW && y + item.height * state.zoom + pad > 0 && y - pad < vH);
-    el.style.display = show ? '' : 'none';
+    const want = show ? '' : 'none'; if (el.style.display !== want) el.style.display = want;   // most items stay as they are from one step to the next
     if (item.type === 'image' && show) { const img = el.querySelector('img'); if (!img.src) { const url = storage.getImageUrl(item.file); if (url) img.src = url; } }
   }
 }
@@ -244,7 +244,8 @@ function drawLinks() {   // dotted line between an image and its note
 }
 function updateSelectionVisuals() {
   itemElements.forEach((el, id) => {
-    const on = state.selectedIds.has(id); el.classList.toggle('selected', on);
+    const on = state.selectedIds.has(id); if (!on && !el._on) return;   // was not selected and still isn't: nothing to redraw
+    el._on = on; el.classList.toggle('selected', on);
     let h = el.querySelector(':scope > .handles');
     if (on && state.selectedIds.size === 1) { if (!h) { const line = el.classList.contains('line'); h = el_('div', 'handles'); (line ? ['a', 'b'] : ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']).forEach(d => { const k = el_('div', 'handle ' + d); k.dataset.dir = d; h.appendChild(k); }); el.appendChild(h); if (line) placeLine(el, byId(id)); } }
     else if (h) h.remove();
