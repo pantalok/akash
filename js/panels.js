@@ -944,6 +944,9 @@ function matchRecord(r, q) {
   const hay = (r.content || '') + '\n' + (r.tags || '') + (r.content ? '' : '\n' + r.preview), tags = (r.tagList || []).map(t => t.toLowerCase());
   if (!q.flags.every(f => f.test(r) !== f.neg) || !q.tags.every(t => tags.some(x => x === t.v || x.startsWith(t.v + '/') || x.startsWith(t.v)) !== t.neg) || !q.terms.every(t => t.re.test(hay) !== t.neg)) return null;
   const t = q.terms.find(t => !t.neg), m = t && (r.content || '').match(t.re); if (!m) return t && r.tags && t.re.test(r.tags) ? r.preview + '  #' + r.tagList.join(' #') : r.preview;
+  // Shown as you would read it: without the marks for lists, to-dos and headings (unless that is what was searched for)
+  const plain = r.content.replace(/^[ \t]*(- \[[ x?]{1,2}\]|-|\d+\.|#{1,3}|>)[ \t]+/gm, '').trim().replace(/\s*\n\s*/g, ' · '), pm = plain.match(t.re);
+  if (pm) { const p = Math.max(0, pm.index - 36); return (r.type === 'daily' && r.date ? r.date + ' · ' : '') + (p ? '…' : '') + plain.slice(p, pm.index + pm[0].length + 60).trim(); }
   const s = Math.max(0, m.index - 36); return (r.type === 'daily' && r.date ? r.date + ' · ' : '') + (s ? '…' : '') + r.content.slice(s, m.index + m[0].length + 60).replace(/\s+/g, ' ').trim();
 }
 async function applySearchFilter(resetActive = true) {

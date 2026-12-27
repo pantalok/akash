@@ -311,7 +311,7 @@ async function bootCanvas(next, proj) {
   renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next);
   next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
   indexCurrentWorkspace().then(reindexAll).catch(() => {});
-  if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done') && !(next instanceof MemoryStorage)) setTimeout(startTour, 400);
+  if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done') && !(next instanceof MemoryStorage) && !(proj && proj.sample)) setTimeout(startTour, 400);   // not over the example, which is there to be looked at
   return true;
 }
 async function restoreBackup() {

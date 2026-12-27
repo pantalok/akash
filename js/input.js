@@ -162,6 +162,7 @@ function applyKeys() {   // returns what had to be skipped
 }
 function refreshHints() {
   document.querySelectorAll('[data-cmd]').forEach(b => { const c = CMD[b.dataset.cmd], k = keysOf(c.id); b.title = c.label + (k ? ' (' + k + ')' : ''); });
+  [['sidebar-btn', 'Outline'], ['sidebar-close', 'Close']].forEach(([id, label]) => { const k = keysOf('outline'); $(id).title = label + (k ? ' (' + k + ')' : ''); $(id).setAttribute('aria-label', label); });
   document.querySelectorAll('.modhint').forEach(e => { e.textContent = keysOf('palette'); });
 }
 let keyFileAt = 0, keyFileBad = '';
