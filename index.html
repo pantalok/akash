@@ -15,18 +15,20 @@
   <div class="hub-container">
     <div class="hub-header">
       <h1>Ak@sh</h1>
-      <p>Select a folder to open as a workspace, or create a new one.</p>
+      <p>Open a folder as a workspace, or start without one.</p>
     </div>
     <div class="project-list" id="hub-project-list"></div>
     <div class="hub-actions">
       <button class="btn primary" id="hub-open-folder-btn">
         📁 Open or Create Workspace Folder
       </button>
+      <button class="btn hub-example" id="hub-browser-btn">Start without a folder</button>
+      <p class="hub-example-hint">Your notes stay in this browser. You can copy them to a folder later.</p>
       <button class="btn hub-example" id="hub-example-btn">See an example</button>
       <p class="hub-example-hint">A made-up week of notes, kept in this browser. Nothing is uploaded.</p>
       <a class="hub-tour" href="welcome.html">▶ Watch the 85-second tour</a>
       <div id="fsa-warning" style="display:none; width:100%; text-align:center; font-size:12px; color:var(--ink-faint); margin-top:8px;">
-        Note: Folder linking works best on desktop Chrome or Edge.
+        Opening folders needs Chrome or Edge on a computer.
       </div>
     </div>
   </div>
@@ -85,7 +87,7 @@
       </button>
       <div class="divider"></div>
       <button class="btn add-primary" id="add-menu-btn">+ Add <span class="caret">▾</span></button>
-      <button class="btn" id="tidy-btn" title="Clean up this canvas">Tidy <span class="caret">▾</span></button>
+      <button class="btn" id="tidy-btn" title="Open, export, backups and tidying up">File <span class="caret">▾</span></button>
       <button class="btn" id="share-btn" title="Share a whiteboard with one other person, for this session only. Beta: new, and not yet tried on many networks.">Share <span class="beta">beta</span><span class="live-dot"></span></button>
     </div>
   <div class="panel" id="session-bar" role="toolbar" aria-label="Shared session">
@@ -133,6 +135,7 @@
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         </button>
       </div>
+      <button class="btn" id="sb-workspace">Switch workspace <span class="caret">▾</span></button>
       <div class="sb-stats" id="sb-stats"></div>
       <div class="sb-tabs">
         <button class="sb-tab active" data-view="actions">Actions</button>
@@ -209,10 +212,10 @@
     <button class="btn icon-btn" data-cmd="undo"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M5 2L2 5l3 3M2.5 5H9a3 3 0 010 6.5H6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="btn icon-btn" data-cmd="redo"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M9 2l3 3-3 3M11.5 5H5a3 3 0 000 6.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="divider"></div>
     <button class="btn icon-btn" data-cmd="zoomOut"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 6h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-    <div class="zoom-display" id="zoom-display">100%</div>
+    <button class="zoom-display" data-cmd="zoom100" id="zoom-display">100%</button>
     <button class="btn icon-btn" data-cmd="zoomIn"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 3v6M3 6h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     <div class="divider"></div>
-    <button class="btn icon-btn" data-cmd="zoom100"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="1.4"/></svg></button>
+    <button class="btn icon-btn" data-cmd="fit"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 4.5v-3h3M9.5 1.5h3v3M12.5 9.5v3h-3M4.5 12.5h-3v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="4.75" y="4.75" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.2"/></svg></button>
     <div class="divider"></div>
     <button class="btn icon-btn" data-cmd="minimap"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="3.5" y="3.5" width="3.5" height="3" stroke="currentColor" stroke-width="1"/></svg></button>
     <button class="btn icon-btn" data-cmd="help">?</button>

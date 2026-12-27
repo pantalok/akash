@@ -37,9 +37,21 @@ let collapsedGroups = new Set();
 let globalActionsMode = false;
 
 function toggleSidebar(open) {
-  const sb = $('sidebar'), on = typeof open === 'boolean' ? open : !sb.classList.contains('visible');
+  const sb = $('sidebar'), was = sb.classList.contains('visible'), on = typeof open === 'boolean' ? open : !was;
   if (on) { Ed.finish(); renderSidebar(); }
   sb.classList.toggle('visible', on); document.body.classList.toggle('sb-open', on);
+  if (on !== was) makeRoom(on);
+}
+// The Outline opens over the left of the canvas: move what was in view out from under it, and back when it closes (unless the view has changed since)
+let roomMade = null;
+function makeRoom(open) {
+  const made = roomMade; roomMade = null;
+  if (!open) { if (made && made.board === boardId && made.zoom === state.zoom && Math.abs(made.x - state.pan.x) < 1 && Math.abs(made.y - state.pan.y) < 1) setView({ x: state.pan.x - made.dx, y: state.pan.y }, state.zoom); return; }
+  if (innerWidth < 900) return;   // too narrow to have both side by side
+  const z = state.zoom, W = 300, edge = W + 78;   // the panel, then the tool strip beside it
+  const seen = state.items.map(i => ({ l: i.x * z + state.pan.x, r: (i.x + i.width) * z + state.pan.x, t: i.y * z + state.pan.y, b: (i.y + i.height) * z + state.pan.y })).filter(b => b.r > 0 && b.l < innerWidth && b.b > 0 && b.t < innerHeight);
+  const dx = seen.length ? clamp(edge - Math.min(...seen.map(b => b.l)), 0, W) : 0; if (!dx) return;
+  roomMade = { board: boardId, zoom: z, x: state.pan.x + dx, y: state.pan.y, dx }; setView({ x: state.pan.x + dx, y: state.pan.y }, z);
 }
 function getItemPreview(item) {
   if (item.type === 'text') return ((item.content || '').split('\n').find(l => l.trim()) || 'Empty note').replace(/^\s*(- \[[ x?]{1,2}\]|-|\d+\.|#{1,3}|>)\s+/, '').trim().slice(0, 80);
@@ -187,7 +199,7 @@ async function renderFollowView(body) {
 // Frames as the table of contents for a canvas
 function renderFramesView(body, items) {
   const pos = (a, b) => a.y - b.y || a.x - b.x, frames = items.filter(i => i.type === 'frame').sort(pos), used = new Set();
-  if (!frames.length) { body.appendChild(el_('div', 'sb-empty', 'Frames are the chapters of a canvas. Select some notes, right-click and choose “Put in a frame”, then give it a name.')); return; }
+  if (!frames.length) { body.appendChild(el_('div', 'sb-empty', 'Frames are the chapters of a canvas. Select some notes, right-click and choose Arrange, then “Put in a frame”, and give it a name.')); return; }
   frames.forEach(f => { const kids = frameContents(f).filter(i => i.type !== 'frame').sort(pos), list = sbGroup(body, 'frame:' + f.id, f.title || 'Untitled frame', kids.length), head = list.previousSibling, go = el_('button', 'sb-group-focus', '→'); go.title = 'Go to this frame'; go.onclick = (e) => { e.stopPropagation(); pushNavHistory(); selectItem(f.id); zoomToSelection([f]); }; head.appendChild(go); kids.forEach(i => used.add(i.id)); sbRows(list, kids, 'frame:' + f.id); });
   const loose = items.filter(i => i.type !== 'frame' && !used.has(i.id)).sort(pos); if (loose.length) { const l = sbGroup(body, 'frame:none', 'Not in a frame', loose.length); sbRows(l, loose, 'frame:none'); }
 }
@@ -885,6 +897,9 @@ function renderDailyCalendar(body) {
 }
 
 $('sidebar-btn').onclick = () => toggleSidebar();
+// In a small window the Outline lies over the canvas, so it closes when you go to something, and the workspace is switched from there
+function closeSmallOutline() { if (smallLayout() && $('sidebar').classList.contains('visible')) toggleSidebar(false); }
+$('sb-workspace').onclick = () => { toggleCanvasSwitcher(); const r = $('sb-workspace').getBoundingClientRect(); Object.assign($('canvas-switcher').style, { top: r.bottom + 6 + 'px', left: '8px' }); };
 $('sidebar-close').onclick = () => toggleSidebar();
 
 // Tab switching
@@ -897,7 +912,7 @@ $('sidebar').querySelectorAll('.sb-tab').forEach(tab => {
   };
 });
 /* ── Search: one query language for this canvas and for all workspaces ── */
-let globalSearchMode = false, searchRows = [], searchSeq = 0;
+let globalSearchMode = false, searchRows = [], searchSeq = 0, resultsAway = false;
 function parseQuery(str) {
   const q = { terms: [], tags: [], flags: [] }, re = /(-?)(?:([a-z]+):("[^"]*"|\S+)|#(\S+)|"([^"]+)"|\/((?:[^\/\\]|\\.)+)\/(?=\s|$)|(\S+))/gi, esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); let m;
   const day = (s) => new Date(s + 'T00:00:00').getTime();
@@ -929,6 +944,9 @@ function matchRecord(r, q) {
   const hay = (r.content || '') + '\n' + (r.tags || '') + (r.content ? '' : '\n' + r.preview), tags = (r.tagList || []).map(t => t.toLowerCase());
   if (!q.flags.every(f => f.test(r) !== f.neg) || !q.tags.every(t => tags.some(x => x === t.v || x.startsWith(t.v + '/') || x.startsWith(t.v)) !== t.neg) || !q.terms.every(t => t.re.test(hay) !== t.neg)) return null;
   const t = q.terms.find(t => !t.neg), m = t && (r.content || '').match(t.re); if (!m) return t && r.tags && t.re.test(r.tags) ? r.preview + '  #' + r.tagList.join(' #') : r.preview;
+  // Shown as you would read it: without the marks for lists, to-dos and headings (unless that is what was searched for)
+  const plain = r.content.replace(/^[ \t]*(- \[[ x?]{1,2}\]|-|\d+\.|#{1,3}|>)[ \t]+/gm, '').trim().replace(/\s*\n\s*/g, ' · '), pm = plain.match(t.re);
+  if (pm) { const p = Math.max(0, pm.index - 36); return (r.type === 'daily' && r.date ? r.date + ' · ' : '') + (p ? '…' : '') + plain.slice(p, pm.index + pm[0].length + 60).trim(); }
   const s = Math.max(0, m.index - 36); return (r.type === 'daily' && r.date ? r.date + ' · ' : '') + (s ? '…' : '') + r.content.slice(s, m.index + m[0].length + 60).replace(/\s+/g, ' ').trim();
 }
 async function applySearchFilter(resetActive = true) {
@@ -944,7 +962,7 @@ async function applySearchFilter(resetActive = true) {
   const was = resetActive ? -1 : searchRows.findIndex(r => r.row.classList.contains('active')); list.innerHTML = ''; searchRows = []; let group = null;
   hits.slice(0, 300).forEach(({ r, preview }) => {
     if (globalSearchMode && r.workspaceId !== group) { group = r.workspaceId; list.appendChild(el_('div', 'search-group-header', (group === currentProjectId ? '📍 ' : '📁 ') + r.workspaceName + ' (' + hits.filter(h => h.r.workspaceId === group).length + ')')); }
-    const row = el_('div', 'search-result'), t = el_('div', 'search-result-text'), item = byId(r.itemId), go = () => { setActiveRow(row); openRecord(r); }; t.appendChild(highlightMatch(preview, (q.terms.find(x => !x.neg) || {}).re));
+    const row = el_('div', 'search-result'), t = el_('div', 'search-result-text'), item = byId(r.itemId), go = () => { setActiveRow(row); openRecord(r); if (document.body.classList.contains('compact')) { resultsAway = true; panel.classList.remove('visible'); } }; t.appendChild(highlightMatch(preview, (q.terms.find(x => !x.neg) || {}).re));
     row.append(el_('div', 'search-result-icon', r.type === 'daily' ? '🗓' : item && r.workspaceId === currentProjectId ? getItemIcon(item) : getItemIcon({ type: r.type, originalName: r.preview })), t);
     if (globalSearchMode && r.workspaceId !== currentProjectId && r.type !== 'daily') { const b = el_('button', 'search-result-link-btn', '🔗'); b.title = 'Put a link to this on the current canvas'; b.onclick = (e) => { e.stopPropagation(); const a = clearArea(), w = screenToWorld((a.l + a.r) / 2 - 140, (a.t + a.b) / 2); createCanvasLink(w.x, w.y, { targetWorkspaceId: r.workspaceId, targetWorkspaceName: r.workspaceName, targetItemId: r.itemId, targetItemPreview: r.preview, targetItemType: r.type }); }; row.appendChild(b); }
     row.onclick = go; list.appendChild(row); searchRows.push({ row, r, go });
@@ -953,17 +971,19 @@ async function applySearchFilter(resetActive = true) {
   locked.forEach(p => { const row = el_('div', 'search-result'); row.append(el_('div', 'search-result-icon', '🔒'), el_('div', 'search-result-text', `Reconnect “${p.name}” to refresh its results`)); row.onclick = async () => { if (await ensurePermission(p)) { await indexWorkspace(p).catch(e => toast('Could not read ' + p.name + ': ' + e.message)); applySearchFilter(); } }; list.appendChild(row); });
   $('search-results-header').textContent = hits.length + ' result' + (hits.length === 1 ? '' : 's') + (globalSearchMode ? ' in all workspaces' : '') + (hits.length > 300 ? ' (first 300 shown)' : '');
   if (was >= 0 && searchRows[was]) searchRows[was].row.classList.add('active');
-  const s = $('search-panel').getBoundingClientRect(); Object.assign(panel.style, { top: s.bottom + 6 + 'px', left: s.left + 'px', width: s.width + 'px' }); panel.classList.add('visible');
+  const s = $('search-panel').getBoundingClientRect(), w = Math.max(s.width, Math.min(360, innerWidth - 16)); Object.assign(panel.style, { top: s.bottom + 6 + 'px', left: Math.max(8, Math.min(s.left, innerWidth - w - 8)) + 'px', width: w + 'px' }); panel.classList.toggle('visible', !resultsAway);
 }
 function setActiveRow(row) { searchRows.forEach(x => x.row.classList.toggle('active', x.row === row)); row.scrollIntoView({ block: 'nearest' }); }
 function highlightMatch(str, re) {
   const f = el_('span'); let last = 0; if (re) for (const m of str.matchAll(new RegExp(re.source, 'gi'))) { if (!m[0]) continue; f.append(str.slice(last, m.index), el_('mark', '', m[0])); last = m.index + m[0].length; } f.append(str.slice(last)); return f;
 }
-function setGlobalSearch(on) { globalSearchMode = on; $('global-search-toggle').classList.toggle('active', on); $('search-input').placeholder = on ? 'Search every workspace…' : 'Search notes, #tags, @people, todo:open…'; }
+function setGlobalSearch(on) { globalSearchMode = on; resultsAway = false; $('global-search-toggle').classList.toggle('active', on); $('search-input').placeholder = on ? 'Search every workspace…' : 'Search notes, #tags, @people, todo:open…'; }
 function openSearch(global) { Ed.finish(); setGlobalSearch(global); $('search-input').focus(); $('search-input').select(); applySearchFilter(); }
 function clearSearch() { $('search-input').value = ''; state.searchQuery = ''; setGlobalSearch(false); applySearchFilter(); }
 function focusTag(tag) { setGlobalSearch(false); $('search-input').value = state.searchQuery = /\s/.test(tag) ? 'tag:"' + tag + '"' : '#' + tag; applySearchFilter(); }
-$('search-input').addEventListener('input', (e) => { state.searchQuery = e.target.value.trim(); applySearchFilter(); });
+// In a small window the list covers the notes, so it steps aside once a result is picked and comes back with the search box
+$('search-input').addEventListener('focus', () => { if (resultsAway) { resultsAway = false; applySearchFilter(false); } });
+$('search-input').addEventListener('input', (e) => { resultsAway = false; state.searchQuery = e.target.value.trim(); applySearchFilter(); });
 $('clear-search').onclick = clearSearch; $('global-search-toggle').onclick = () => { setGlobalSearch(!globalSearchMode); applySearchFilter(); $('search-input').focus(); };
 $('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); e.target.blur(); return; }
@@ -996,6 +1016,8 @@ const tourSkipBtn = document.getElementById('tour-skip');
 function startTour() {
   Ed.finish(); closeOverlays();
   tourCurrentStep = 0;
+  const here = recentProjects.find(p => p.id === currentProjectId);
+  tourSteps[0].desc = 'A canvas for notes, pictures and to-dos. ' + (here && (here.kept || here.sample) ? 'Everything here stays in this browser.' : 'Everything stays in a folder on your computer.') + ' Five things get you going.';
   tourOverlay.classList.add('visible');
   showTourStep(0);
 }

@@ -45,13 +45,13 @@ async function indexCurrentWorkspace() {
   await writeIndex(proj, workspaceRecords(proj, syncBoard().filter(b => !b.temp), state.dailyNotes));
 }
 async function indexWorkspace(proj) {
-  if (await proj.handle.queryPermission({ mode: 'read' }) !== 'granted') return false;
+  if (!proj.kept && await proj.handle.queryPermission({ mode: 'read' }) !== 'granted') return false;
   const doc = await new FolderStorage(proj.handle).readDoc();
   await writeIndex(proj, workspaceRecords(proj, [{ id: 'main', items: doc.items }, ...docBoards(doc)], doc.dailyNotes)); return true;
 }
 async function reindexAll() { for (const p of recentProjects) if (p.id !== currentProjectId) { try { await indexWorkspace(p); } catch (e) { console.warn('Index failed:', p.name, e); } } }
 async function lockedWorkspaces() {
-  const out = []; for (const p of recentProjects) { try { if (p.id !== currentProjectId && await p.handle.queryPermission({ mode: 'read' }) !== 'granted') out.push(p); } catch (e) {} }
+  const out = []; for (const p of recentProjects) { try { if (p.id !== currentProjectId && !p.kept && await p.handle.queryPermission({ mode: 'read' }) !== 'granted') out.push(p); } catch (e) {} }
   return out;
 }
 async function allRecords() {

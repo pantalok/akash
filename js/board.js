@@ -49,13 +49,13 @@ function moveBoard(b, d) { const i = boards.indexOf(b), j = i + d; if (i < 1 || 
 async function deleteBoard(b) {
   if (b.temp && Share.on) { Share.end(); return; }
   syncBoard(); const n = b.items.length, st = storage;
-  if (n && !await dialog({ title: 'Delete the tab “' + b.name + '”?', message: `It has ${n === 1 ? '1 item' : n + ' items'}. A copy goes into the backups folder; “Restore a backup…” in the Tidy menu brings it back.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, primary: true }] })) return;
+  if (n && !await dialog({ title: 'Delete the tab “' + b.name + '”?', message: `It has ${n === 1 ? '1 item' : n + ' items'}. A copy goes into the backups folder; “Restore a backup…” in the File menu brings it back.`, buttons: [{ label: 'Cancel', value: null }, { label: 'Delete', value: true, primary: true }] })) return;
   if (st !== storage || !boards.includes(b) || b.id === 'main') return;
   if (n) { try { await st.writeTo('backups', 'tab-' + (b.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'whiteboard') + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', JSON.stringify({ tab: { id: b.id, name: b.name, items: b.items, pan: b.pan, zoom: b.zoom } }, null, 2)); } catch (e) { toast('Could not write the backup, so the tab was kept: ' + e.message, 6000); return; } }
   if (b.id === boardId) switchBoard(boards[boards.indexOf(b) - 1].id);
   boards = boards.filter(x => x !== b); renderTabs(); scheduleSave(); toast('Tab deleted');
 }
-// Start a whiteboard again from empty. Whiteboard tabs only: the Notes tab keeps "Clear the canvas…" in the Tidy menu.
+// Start a whiteboard again from empty. Whiteboard tabs only: the Notes tab keeps "Clear the canvas…" in the File menu.
 async function clearBoard() {
   if (boardId === 'main') { toast('This clears a whiteboard tab. Open one first; the Notes tab is not touched.', 3200); return; }
   const b = curBoard(), n = state.items.length; if (!n) { toast('This whiteboard is already empty', 1600); return; }

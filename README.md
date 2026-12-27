@@ -105,7 +105,8 @@ Only familiar shortcuts are on to begin with. There is nothing else to learn: `C
 | Edit note / name frame / open file | `Enter` or `F2` |
 | Zoom in | `Cmd/Ctrl + =` |
 | Zoom out | `Cmd/Ctrl + -` |
-| Zoom to 100% | `Cmd/Ctrl + 0` |
+| Zoom to 100% | `Cmd/Ctrl + 0`, or click the percentage at the bottom right |
+| Show the whole canvas | the button beside the percentage |
 | Command palette / jump to anything | `Cmd/Ctrl + K` |
 | Search this canvas | `Cmd/Ctrl + F` |
 | Search all workspaces | `Cmd/Ctrl + Shift + F` |
@@ -221,12 +222,12 @@ To keep them in a file instead, choose **Save them as keys.json in this folder**
 
 A workspace can have several tabs. The first one, **Notes**, is the canvas you already have. Click **+** beside it in the top bar for a whiteboard: an empty canvas of its own, with its own view and its own undo history.
 
-- Double-click a tab to rename it. Right-click it to duplicate, move or delete it. A deleted tab is copied to `backups/` first; **Tidy → Restore a backup…** brings it back.
+- Double-click a tab to rename it. Right-click it to duplicate, move or delete it. A deleted tab is copied to `backups/` first; **File → Restore a backup…** brings it back.
 - The strip on the left edge holds the tools, and they work on every tab: select, hand, note, rectangle, ellipse, diamond, cylinder, arrow, line, pen, eraser and frame.
 - **Shapes**: drag to draw, or click for a standard size, then type the label. Enter finishes, Shift + Enter starts a new line. Double-click a shape to change its label. A box drawn around other things goes underneath them.
 - **Arrows**: start or end the drag on a note, picture, file or shape and that end is joined to it, and follows it when it moves. Drag an end of a selected arrow to join it somewhere else. Hold Cmd/Ctrl to leave an end free.
 - **Pen** and **eraser** stay on until you press Esc. The eraser removes shapes, pen strokes, lines and arrows that are on top where you drag; notes, pictures and frames are left alone.
-- **Clear this whiteboard…** empties the whiteboard you are on, after asking. It is the bin at the foot of the tool strip, in the Tidy menu and in the tab's right-click menu, and only on whiteboard tabs: the Notes tab is never touched by it. Undo brings everything back.
+- **Clear this whiteboard…** empties the whiteboard you are on, after asking. It is the bin at the foot of the tool strip, in the File menu and in the tab's right-click menu, and only on whiteboard tabs: the Notes tab is never touched by it. Undo brings everything back.
 - Select anything drawn to change its line colour, width, dashes, arrowheads or shape in the bar. The dot at the foot of the tool strip sets the colour and width for what you draw next.
 - Copy and paste works between tabs. Search across workspaces, the command palette and links between canvases find things on every tab and switch to it. The outline, bookmarks and “Search this canvas” look at the tab you are on.
 
@@ -247,6 +248,8 @@ For talking something through with one other person. Both of you see and edit th
 **On a phone**, the person who joins gets a layout for a small screen: the tools are in a row along the bottom (swipe the row for more), undo and redo are at the top right, and the workspace buttons that mean nothing in a shared session are left out. One finger draws with the tool that is picked, or moves things with the arrow tool. Two fingers move and zoom the whiteboard.
 
 On a phone, the page is paused while its owner is in another app, for instance to send you the reply code. So the connection is made when they are back on the whiteboard page: paste the code and wait, it connects by itself. The same goes for a pause in the middle of a session: your side says it is waiting, and carries on when they return. After five minutes of silence the session treats them as gone.
+
+Your own workspaces use the same kind of layout in a narrow window: one row at the top, the tools along the bottom, and the Outline opens over the canvas.
 
 Then both of you can draw, write notes, paste pictures, move and delete things. You see where the other person is pointing.
 
@@ -289,8 +292,8 @@ Selecting a note shows a bar for tags, fonts and colors. If the Mac Dock or the 
 
 Pasting a long text shapes the note to your screen: a comfortable column first, then a wider one, then two or three columns. If it still can't fit, it becomes a screen-high page: scroll over it to read.
 
-- Right-click a note and choose **Best fit for reading** to do the same for any note, for example tall ones from v1.
-- Right-click and pick 1, 2 or 3 **Columns** to choose yourself.
+- Right-click a note and choose **More**, then **Best fit for reading**, to do the same for any note, for example tall ones from v1.
+- Right-click, choose **More** and pick 1, 2 or 3 **Columns** to choose yourself.
 - A size you set by hand is kept.
 
 ## Follow-ups, people and marks on images
@@ -361,6 +364,7 @@ After a browser restart Chrome may forget access to other folders. Search then s
 - Sharing is switched off when the page is shown inside another site's frame.
 - Text you paste, or a `canvas.json` you got from somewhere else, is cleaned before it is shown: scripts, forms, embedded pages, remote images and layout tricks are removed.
 - Attached files: PDFs, plain text and common images open in a new tab. Anything else, such as a saved web page or an SVG, is downloaded instead of opened, because opened from here it would run as part of this app and could read your folders.
+- **Without a folder:** choose **Start without a folder** and the workspace is kept in this browser's private storage, on this device only. Clearing the browser's data deletes it. Click the workspace name and choose **Copy to a folder…** to take a copy that opens as a normal workspace; browsers that can't write to folders download it as a `.zip` instead.
 - Undo history keeps up to 100 steps, fewer on very large canvases so it stays within about 100 MB of memory.
 
 ## Coming from v1
@@ -379,7 +383,7 @@ The previous version is the git tag `v1`. v2 reads your existing workspaces as t
 | Esc twice to stop editing | Esc once |
 | Moving a frame leaves its contents behind | Contents move with it (Cmd/Ctrl + drag moves the frame alone) |
 | Resizing a frame stretches its contents | Contents stay as they are (Alt/Option + drag stretches them) |
-| Clear-canvas button in the top bar | In the Tidy menu, with a confirmation |
+| Clear-canvas button in the top bar | In the File menu, with a confirmation |
 
 ## Files in a workspace
 

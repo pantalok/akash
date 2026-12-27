@@ -333,7 +333,7 @@ async function openExample() {
     toast('The example could not be made here. It needs Chrome or Edge on a computer, opened from a web address.', 6000);
   } finally { btn.textContent = label; sampleBusy = false; }
 }
-$('hub-example-btn').onclick = openExample;
+$('hub-example-btn').onclick = openExample; $('hub-browser-btn').onclick = startKept;
 // welcome.html links here with ?example
 function exampleFromLink() {
   if (!new URLSearchParams(location.search).has('example')) return;
