@@ -133,7 +133,7 @@
   .menu .mi span:first-child { flex: 1; } .menu .mk, .pal-keys { font: 10.5px 'JetBrains Mono', monospace; color: var(--ink-faint); white-space: nowrap; }
   .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; } .menu .swatch-row { background: none; padding: 5px 8px; }
   .menu .mh { font: 10px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-faint); padding: 5px 10px 3px; }
-  .add-primary .caret { font-size: 9px; opacity: 0.6; margin-left: 1px; }
+  .btn .caret { font-size: 9px; opacity: 0.6; margin-left: 1px; }
 
   .item.file, .item.link { background: var(--surface); border-radius: 6px; box-shadow: 0 2px 8px rgba(27,26,23,0.10), 0 0 0 1px rgba(27,26,23,0.06); padding: 14px 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; }
   .item.file:hover, .item.link:hover { box-shadow: 0 4px 14px rgba(27,26,23,0.14), 0 0 0 1px rgba(27,26,23,0.1); cursor: pointer; }
@@ -455,7 +455,7 @@
   #minimap-wrap { position: fixed; bottom: 72px; right: 24px; z-index: 100; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-sm); padding: 4px; line-height: 0; }
   #topbar { transition: left .22s ease; } body.sb-open #topbar { left: 318px; }
   /* Beside the Outline the top bar stays on one row, so it doesn't cover the canvas: the tabs and the search box give up room, then the brand */
-  @media (min-width: 1220px) { body.sb-open:not(.live) #topbar { flex-wrap: nowrap; } body.sb-open:not(.live) #tabs { flex: 0 1 auto; min-width: 100px; } body.sb-open:not(.live) #search-panel { min-width: 140px; } body.sb-open:not(.live) #search input { min-width: 0; } }
+  @media (min-width: 1220px) { body.sb-open:not(.live) #topbar { flex-wrap: nowrap; } body.sb-open:not(.live) #tabs { flex: 0 1 auto; min-width: 100px; } body.sb-open:not(.live) #search-panel { min-width: 140px; } body.sb-open:not(.live) #search, body.sb-open:not(.live) #search input { min-width: 0; } }
   @media (min-width: 1220px) and (max-width: 1480px) { body.sb-open:not(.live) .brand { display: none; } }
   #save-status { font: 11px 'JetBrains Mono', monospace; color: var(--ink-faint); padding: 0 10px 0 0; white-space: nowrap; } #save-status.error { color: var(--accent); font-weight: 600; }
   #context-toolbar { left: 24px; right: 24px; transform: translateY(20px); display: flex; justify-content: center; pointer-events: none !important; } #context-toolbar.visible { transform: none; } #context-toolbar .panel { flex-wrap: wrap; justify-content: center; pointer-events: none; } #context-toolbar.visible .panel { pointer-events: auto; }
@@ -571,6 +571,9 @@
   body.compact #topbar .btn:not(.icon-btn) { padding: 7px 9px; min-height: 32px; } body.compact #add-menu-btn { font-size: 0; } body.compact #add-menu-btn::before { content: "+"; font-size: 19px; line-height: 1; }
   body.compact #search-panel { flex: 0 0 44px; min-width: 44px; margin-left: auto; } body.compact #search { position: relative; padding: 0; height: 32px; } body.compact #search > svg { position: absolute; left: 9px; pointer-events: none; } body.compact #search input { width: 100%; min-width: 0; height: 32px; padding: 0 0 0 32px; font-size: 16px; } body.compact #search button { display: none; }
   body.compact #search-panel:focus-within, body.compact #search-panel:has(.clear-search.visible) { position: absolute; left: 0; right: 0; max-width: none; z-index: 2; } body.compact #search-panel:focus-within #global-search-toggle { display: flex; } body.compact #search .clear-search.visible { display: inline-flex; }
+  body.compact #context-toolbar [data-cmd="barPlace"] { display: none; }
+  /* With a mouse there is no swiping sideways: the bar wraps, and all the tools fit */
+  @media (pointer: fine) { body.compact #context-toolbar .panel { flex-wrap: wrap; overflow: visible; } body.compact #toolstrip .btn { width: 40px; min-width: 40px; } }
   body.compact #sidebar { width: min(340px, 100vw); } body.compact #sb-workspace { display: inline-flex; padding: 6px 12px; margin: 2px 0 8px; border: 1px solid var(--line-strong); }
   body.compact .empty-state::after { content: "Tap the note tool below to write, or pick another to draw. Two fingers move and zoom."; }
   body.compact #lightbox { flex-direction: column; } body.compact #lb-main { padding: 10px; } body.compact #lb-tools { flex-wrap: wrap; justify-content: center; } body.compact #lb-stage img { max-width: calc(100vw - 20px); max-height: 46vh; } body.compact #lb-side { width: auto; max-height: 40vh; }

@@ -912,7 +912,7 @@ $('sidebar').querySelectorAll('.sb-tab').forEach(tab => {
   };
 });
 /* ── Search: one query language for this canvas and for all workspaces ── */
-let globalSearchMode = false, searchRows = [], searchSeq = 0;
+let globalSearchMode = false, searchRows = [], searchSeq = 0, resultsAway = false;
 function parseQuery(str) {
   const q = { terms: [], tags: [], flags: [] }, re = /(-?)(?:([a-z]+):("[^"]*"|\S+)|#(\S+)|"([^"]+)"|\/((?:[^\/\\]|\\.)+)\/(?=\s|$)|(\S+))/gi, esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); let m;
   const day = (s) => new Date(s + 'T00:00:00').getTime();
@@ -962,7 +962,7 @@ async function applySearchFilter(resetActive = true) {
   const was = resetActive ? -1 : searchRows.findIndex(r => r.row.classList.contains('active')); list.innerHTML = ''; searchRows = []; let group = null;
   hits.slice(0, 300).forEach(({ r, preview }) => {
     if (globalSearchMode && r.workspaceId !== group) { group = r.workspaceId; list.appendChild(el_('div', 'search-group-header', (group === currentProjectId ? '📍 ' : '📁 ') + r.workspaceName + ' (' + hits.filter(h => h.r.workspaceId === group).length + ')')); }
-    const row = el_('div', 'search-result'), t = el_('div', 'search-result-text'), item = byId(r.itemId), go = () => { setActiveRow(row); openRecord(r); }; t.appendChild(highlightMatch(preview, (q.terms.find(x => !x.neg) || {}).re));
+    const row = el_('div', 'search-result'), t = el_('div', 'search-result-text'), item = byId(r.itemId), go = () => { setActiveRow(row); openRecord(r); if (document.body.classList.contains('compact')) { resultsAway = true; panel.classList.remove('visible'); } }; t.appendChild(highlightMatch(preview, (q.terms.find(x => !x.neg) || {}).re));
     row.append(el_('div', 'search-result-icon', r.type === 'daily' ? '🗓' : item && r.workspaceId === currentProjectId ? getItemIcon(item) : getItemIcon({ type: r.type, originalName: r.preview })), t);
     if (globalSearchMode && r.workspaceId !== currentProjectId && r.type !== 'daily') { const b = el_('button', 'search-result-link-btn', '🔗'); b.title = 'Put a link to this on the current canvas'; b.onclick = (e) => { e.stopPropagation(); const a = clearArea(), w = screenToWorld((a.l + a.r) / 2 - 140, (a.t + a.b) / 2); createCanvasLink(w.x, w.y, { targetWorkspaceId: r.workspaceId, targetWorkspaceName: r.workspaceName, targetItemId: r.itemId, targetItemPreview: r.preview, targetItemType: r.type }); }; row.appendChild(b); }
     row.onclick = go; list.appendChild(row); searchRows.push({ row, r, go });
@@ -971,17 +971,19 @@ async function applySearchFilter(resetActive = true) {
   locked.forEach(p => { const row = el_('div', 'search-result'); row.append(el_('div', 'search-result-icon', '🔒'), el_('div', 'search-result-text', `Reconnect “${p.name}” to refresh its results`)); row.onclick = async () => { if (await ensurePermission(p)) { await indexWorkspace(p).catch(e => toast('Could not read ' + p.name + ': ' + e.message)); applySearchFilter(); } }; list.appendChild(row); });
   $('search-results-header').textContent = hits.length + ' result' + (hits.length === 1 ? '' : 's') + (globalSearchMode ? ' in all workspaces' : '') + (hits.length > 300 ? ' (first 300 shown)' : '');
   if (was >= 0 && searchRows[was]) searchRows[was].row.classList.add('active');
-  const s = $('search-panel').getBoundingClientRect(); Object.assign(panel.style, { top: s.bottom + 6 + 'px', left: s.left + 'px', width: s.width + 'px' }); panel.classList.add('visible');
+  const s = $('search-panel').getBoundingClientRect(), w = Math.max(s.width, Math.min(360, innerWidth - 16)); Object.assign(panel.style, { top: s.bottom + 6 + 'px', left: Math.max(8, Math.min(s.left, innerWidth - w - 8)) + 'px', width: w + 'px' }); panel.classList.toggle('visible', !resultsAway);
 }
 function setActiveRow(row) { searchRows.forEach(x => x.row.classList.toggle('active', x.row === row)); row.scrollIntoView({ block: 'nearest' }); }
 function highlightMatch(str, re) {
   const f = el_('span'); let last = 0; if (re) for (const m of str.matchAll(new RegExp(re.source, 'gi'))) { if (!m[0]) continue; f.append(str.slice(last, m.index), el_('mark', '', m[0])); last = m.index + m[0].length; } f.append(str.slice(last)); return f;
 }
-function setGlobalSearch(on) { globalSearchMode = on; $('global-search-toggle').classList.toggle('active', on); $('search-input').placeholder = on ? 'Search every workspace…' : 'Search notes, #tags, @people, todo:open…'; }
+function setGlobalSearch(on) { globalSearchMode = on; resultsAway = false; $('global-search-toggle').classList.toggle('active', on); $('search-input').placeholder = on ? 'Search every workspace…' : 'Search notes, #tags, @people, todo:open…'; }
 function openSearch(global) { Ed.finish(); setGlobalSearch(global); $('search-input').focus(); $('search-input').select(); applySearchFilter(); }
 function clearSearch() { $('search-input').value = ''; state.searchQuery = ''; setGlobalSearch(false); applySearchFilter(); }
 function focusTag(tag) { setGlobalSearch(false); $('search-input').value = state.searchQuery = /\s/.test(tag) ? 'tag:"' + tag + '"' : '#' + tag; applySearchFilter(); }
-$('search-input').addEventListener('input', (e) => { state.searchQuery = e.target.value.trim(); applySearchFilter(); });
+// In a small window the list covers the notes, so it steps aside once a result is picked and comes back with the search box
+$('search-input').addEventListener('focus', () => { if (resultsAway) { resultsAway = false; applySearchFilter(false); } });
+$('search-input').addEventListener('input', (e) => { resultsAway = false; state.searchQuery = e.target.value.trim(); applySearchFilter(); });
 $('clear-search').onclick = clearSearch; $('global-search-toggle').onclick = () => { setGlobalSearch(!globalSearchMode); applySearchFilter(); $('search-input').focus(); };
 $('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); e.target.blur(); return; }

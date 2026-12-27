@@ -25,8 +25,8 @@ viewport.addEventListener('scroll', () => { viewport.scrollTop = viewport.scroll
 function setView(pan, zoom, animate = true) {
   cancelAnimationFrame(viewAnim);
   if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { state.pan = pan; state.zoom = zoom; applyTransform(); scheduleViewSave(); return; }
-  const a = { ...state.pan }, z0 = state.zoom, t0 = performance.now();
-  const step = (t) => { const k = Math.min(1, (t - t0) / 180), e = 1 - (1 - k) ** 3; state.zoom = z0 + (zoom - z0) * e; state.pan = { x: a.x + (pan.x - a.x) * e, y: a.y + (pan.y - a.y) * e }; applyTransform(); if (k < 1) viewAnim = requestAnimationFrame(step); else scheduleViewSave(); };
+  const a = { ...state.pan }, z0 = state.zoom; let t0 = null;
+  const step = (t) => { if (t0 === null) t0 = t; const k = Math.min(1, (t - t0) / 180), e = 1 - (1 - k) ** 3; state.zoom = z0 + (zoom - z0) * e; state.pan = { x: a.x + (pan.x - a.x) * e, y: a.y + (pan.y - a.y) * e }; applyTransform(); if (k < 1) viewAnim = requestAnimationFrame(step); else scheduleViewSave(); };
   viewAnim = requestAnimationFrame(step);
 }
 function panBy(dx, dy) { cancelAnimationFrame(viewAnim); state.pan.x += dx; state.pan.y += dy; applyTransform(); scheduleViewSave(); }
