@@ -364,7 +364,7 @@
 
   /* Indicators */
   #zoom-indicator { position: fixed; bottom: 24px; right: 24px; z-index: 100; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border-radius: 10px; box-shadow: var(--shadow-sm); }
-  #zoom-indicator .zoom-display { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); padding: 0 8px; min-width: 56px; text-align: center; }
+  #zoom-indicator .zoom-display { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); padding: 0 8px; min-width: 56px; height: 32px; text-align: center; border: none; border-radius: 8px; background: transparent; cursor: pointer; } #zoom-indicator .zoom-display:hover { background: rgba(27,26,23,0.06); color: var(--ink); }
   #minimap-wrap.hidden { display: none; }
   #minimap { width: 200px; height: 140px; display: block; border-radius: 6px; cursor: pointer; }
   

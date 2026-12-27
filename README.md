@@ -105,7 +105,8 @@ Only familiar shortcuts are on to begin with. There is nothing else to learn: `C
 | Edit note / name frame / open file | `Enter` or `F2` |
 | Zoom in | `Cmd/Ctrl + =` |
 | Zoom out | `Cmd/Ctrl + -` |
-| Zoom to 100% | `Cmd/Ctrl + 0` |
+| Zoom to 100% | `Cmd/Ctrl + 0`, or click the percentage at the bottom right |
+| Show the whole canvas | the button beside the percentage |
 | Command palette / jump to anything | `Cmd/Ctrl + K` |
 | Search this canvas | `Cmd/Ctrl + F` |
 | Search all workspaces | `Cmd/Ctrl + Shift + F` |
