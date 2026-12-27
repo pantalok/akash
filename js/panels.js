@@ -1011,6 +1011,8 @@ const tourSkipBtn = document.getElementById('tour-skip');
 function startTour() {
   Ed.finish(); closeOverlays();
   tourCurrentStep = 0;
+  const here = recentProjects.find(p => p.id === currentProjectId);
+  tourSteps[0].desc = 'A canvas for notes, pictures and to-dos. ' + (here && (here.kept || here.sample) ? 'Everything here stays in this browser.' : 'Everything stays in a folder on your computer.') + ' Five things get you going.';
   tourOverlay.classList.add('visible');
   showTourStep(0);
 }

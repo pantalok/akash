@@ -234,19 +234,22 @@ window.addEventListener('beforeunload', (e) => { Ed.sync(); if (dirty && storage
 async function init() {
   try { metaDb = await openDb(META_DB, 1, db => { if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE); }); } catch (e) {}
   if (metaDb) { try { recentProjects = await idbGet(metaDb, META_STORE, PROJECTS_KEY) || []; } catch (e) {} }
-  if (!('showDirectoryPicker' in window)) $('fsa-warning').style.display = 'block';
+  await findKept();
+  if (!canPickFolder) { $('fsa-warning').style.display = 'block'; $('hub-open-folder-btn').style.display = 'none'; $('hub-browser-btn').classList.add('primary'); }
   showProjectHub();
 }
-async function persistProjects() { if (metaDb) try { await idbSet(metaDb, META_STORE, PROJECTS_KEY, recentProjects); } catch (e) {} }
+// Workspaces kept in the browser are found again by name, so only folders on disk need their handle stored
+async function persistProjects() { if (metaDb) try { await idbSet(metaDb, META_STORE, PROJECTS_KEY, recentProjects.map(p => p.kept ? { ...p, handle: null } : p)); } catch (e) {} }
 function showProjectHub() {
   appUI.style.display = 'none'; hubUI.classList.add('visible');
   const list = $('hub-project-list'); list.innerHTML = '';
-  if (!recentProjects.length) { list.innerHTML = '<p style="color:var(--ink-faint); text-align:center;">No recent workspaces. Select a folder to begin.</p>'; return; }
+  if (!recentProjects.length) { list.innerHTML = '<p style="color:var(--ink-faint); text-align:center;">No recent workspaces yet.</p>'; return; }
   [...recentProjects].sort((a, b) => b.lastOpened - a.lastOpened).forEach(proj => {
     const card = el_('div', 'project-card');
-    card.innerHTML = `<div class="project-card-info"><h3>📁 ${escapeHtml(proj.name)}</h3><p>${proj.sample ? 'Example · kept in this browser' : 'Last opened ' + new Date(proj.lastOpened).toLocaleDateString()}</p></div><div class="project-card-actions"><button class="btn" title="Removes it from this list only. Your folder is not touched.">Remove</button></div>`;
+    card.innerHTML = `<div class="project-card-info"><h3>📁 ${escapeHtml(proj.name)}</h3><p>${proj.sample ? 'Example · kept in this browser' : proj.kept ? 'Kept in this browser' : 'Last opened ' + new Date(proj.lastOpened).toLocaleDateString()}</p></div><div class="project-card-actions"><button class="btn" title="Removes it from this list only. Your folder is not touched.">Remove</button></div>`;
     card.onclick = () => openProject(proj);
     card.querySelector('button').onclick = async (e) => { e.stopPropagation(); recentProjects = recentProjects.filter(p => p.id !== proj.id); await persistProjects(); showProjectHub(); };
+    if (proj.kept) keptCard(proj, card);
     list.appendChild(card);
   });
 }
@@ -262,7 +265,7 @@ async function pickFolder() {
   await openProject(await registerFolder(handle));
 }
 async function ensurePermission(proj) {
-  if (await proj.handle.queryPermission({ mode: 'readwrite' }) === 'granted') return true;
+  if (proj.kept || await proj.handle.queryPermission({ mode: 'readwrite' }) === 'granted') return true;
   return await proj.handle.requestPermission({ mode: 'readwrite' }) === 'granted';
 }
 async function openProject(proj) {
@@ -346,9 +349,76 @@ function toggleCanvasSwitcher() {
   const actions = el_('div', 'switcher-actions'), open = el_('button', 'switcher-action');
   open.append(el_('span', 'switcher-action-icon', '\u{1F4C2}'), 'Open or create a folder…');
   open.onclick = () => { panel.classList.remove('visible'); pickFolder(); };
+  const here = recentProjects.find(p => p.id === currentProjectId && p.kept);
+  if (here) { const copy = el_('button', 'switcher-action'); copy.append(el_('span', 'switcher-action-icon', '\u{1F4BE}'), copyLabel()); copy.onclick = () => { panel.classList.remove('visible'); copyKept(here); }; actions.appendChild(copy); }
   actions.appendChild(open); list.appendChild(actions);
   const btn = ($('brand-btn').offsetWidth ? $('brand-btn') : $('workspace-name')).getBoundingClientRect();   // the brand makes way when the Outline is open in a smaller window
   panel.style.top = (btn.bottom + 6) + 'px'; panel.style.left = btn.left + 'px'; panel.classList.add('visible');
+}
+
+/* ── Workspaces without a folder ──
+   Kept in the browser's own private storage (the example is too), as the same files a folder would hold. Nothing else about them
+   is different. The browser can clear them, for instance with "delete browsing data", so a copy can be taken out at any time:
+   to a folder, or as a .zip where the browser can't write to folders. Either one opens as a normal workspace. */
+const KEPT_DIR = 'akash-workspaces', canPickFolder = 'showDirectoryPicker' in window;
+const copyLabel = () => canPickFolder ? 'Copy to a folder…' : 'Download a copy (.zip)';
+const keptRoot = async (create = false) => (await navigator.storage.getDirectory()).getDirectoryHandle(KEPT_DIR, { create });
+async function findKept() {
+  if (!recentProjects.some(p => p.kept)) return; let root = null; try { root = await keptRoot(); } catch (e) {}
+  for (const p of recentProjects.filter(p => p.kept)) { try { p.handle = await root.getDirectoryHandle(p.name); } catch (e) { p.handle = null; } }
+}
+const folderName = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60);
+async function freeName(dir, want) { const have = new Set(); for await (const k of dir.keys()) have.add(k.toLowerCase()); let name = want, n = 2; while (have.has(name.toLowerCase())) name = want + ' ' + n++; return name; }
+async function startKept() {
+  if (!navigator.storage || !navigator.storage.getDirectory || !window.FileSystemFileHandle || !FileSystemFileHandle.prototype.createWritable) { toast('This browser can’t keep notes by itself. Use a current Chrome, Edge, Firefox or Safari, opened from a web address.', 6000); return; }
+  const v = await dialog({ title: 'Start without a folder', message: 'Your notes stay in this browser, on this device. Clearing the browser’s data deletes them, so take a copy now and then.', input: 'My notes', placeholder: 'My notes', buttons: [{ label: 'Cancel', value: null }, { label: 'Start', value: true, primary: true }] });
+  if (v === null) return;
+  try {
+    const root = await keptRoot(true), name = await freeName(root, folderName(v) || 'My notes'), handle = await root.getDirectoryHandle(name, { create: true });
+    if (navigator.storage.persist) navigator.storage.persist().catch(() => {});   // asks the browser not to clear it by itself when space runs low
+    const proj = { id: 'dir_' + uid(), name, handle, lastOpened: Date.now(), kept: true }; recentProjects.push(proj); await openProject(proj);
+  } catch (e) { toast('Could not start here: ' + e.message, 6000); }
+}
+function keptCard(proj, card) {
+  const box = card.querySelector('.project-card-actions'), gone = box.querySelector('button'), copy = el_('button', 'btn', copyLabel());
+  copy.onclick = (e) => { e.stopPropagation(); copyKept(proj); }; box.prepend(copy);
+  gone.textContent = 'Delete…'; gone.title = 'Deletes its notes from this browser';
+  gone.onclick = async (e) => {
+    e.stopPropagation(); if (!await dialog({ title: 'Delete “' + proj.name + '”?', message: 'Its notes, pictures and files are kept only in this browser. This deletes them for good.', buttons: [{ label: 'Cancel', value: null, primary: true }, { label: 'Delete', value: true }] })) return;
+    try { await (await keptRoot()).removeEntry(proj.name, { recursive: true }); } catch (err) { if (err.name !== 'NotFoundError') { toast('Could not delete it: ' + err.message, 5000); return; } }
+    recentProjects = recentProjects.filter(p => p !== proj); await persistProjects(); showProjectHub();
+  };
+}
+// Every file of a workspace, as [path, File]
+async function filesIn(dir, path = '') { const out = []; for await (const [name, h] of dir.entries()) { if (h.kind === 'directory') out.push(...await filesIn(h, path + name + '/')); else out.push([path + name, await h.getFile()]); } return out; }
+async function copyKept(proj) {
+  try {
+    if (proj.id === currentProjectId && storage) { Ed.finish(); if (!await saveNow()) { toast('Not copied: the latest changes could not be saved', 5000); return; } }
+    if (!canPickFolder) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await zipOf(await filesIn(proj.handle), proj.name)); a.download = proj.name + '.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return;
+    }
+    let into; try { into = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
+    const name = await freeName(into, proj.name), dest = await into.getDirectoryHandle(name, { create: true }), st = new FolderStorage(dest);
+    for (const [path, file] of await filesIn(proj.handle)) {
+      const at = path.split('/'), leaf = at.pop(); if (at.length) { await st.writeTo(at[0], leaf, file); continue; }
+      const w = await (await dest.getFileHandle(leaf, { create: true })).createWritable(); await w.write(file); await w.close();
+    }
+    if (await dialog({ title: 'Copied', message: `“${name}” is now a folder inside “${into.name}”. From here on the two are separate. Which one do you want to go on with?`, buttons: [{ label: 'The one in this browser', value: null }, { label: 'The folder', value: true, primary: true }] })) await openProject(await registerFolder(dest));
+    else await persistProjects();
+  } catch (e) { toast('Could not make the copy: ' + e.message, 6000); }
+}
+// A .zip without compression: enough to hand over a folder
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+async function zipOf(files, top) {
+  const parts = [], index = []; let at = 0, size = 0; const enc = new TextEncoder();
+  for (const [path, file] of files) {
+    const data = new Uint8Array(await file.arrayBuffer()), name = enc.encode(top + '/' + path), d = new Date(file.lastModified || Date.now()); let c = 0xFFFFFFFF; for (const b of data) c = CRC[(c ^ b) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = Math.max(0, d.getFullYear() - 1980) << 9 | d.getMonth() + 1 << 5 | d.getDate();
+    const head = (sig, extra) => { const v = new DataView(new ArrayBuffer(sig === 0x04034b50 ? 30 : 46)); let o = 0; const u2 = (x) => { v.setUint16(o, x, true); o += 2; }, u4 = (x) => { v.setUint32(o, x, true); o += 4; }; u4(sig); if (extra) u2(20); u2(20); u2(0x0800); u2(0); u2(time); u2(day); u4(c); u4(data.length); u4(data.length); u2(name.length); u2(0); if (extra) { u2(0); u2(0); u2(0); u4(0); u4(at); } return new Uint8Array(v.buffer); };
+    const local = head(0x04034b50), entry = head(0x02014b50, true); parts.push(local, name, data); index.push(entry, name); at += local.length + name.length + data.length; size += entry.length + name.length;
+  }
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+  return new Blob([...parts, ...index, new Uint8Array(end.buffer)], { type: 'application/zip' });
 }
 
 /* ── Back / forward ── */

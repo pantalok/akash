@@ -364,6 +364,7 @@ After a browser restart Chrome may forget access to other folders. Search then s
 - Sharing is switched off when the page is shown inside another site's frame.
 - Text you paste, or a `canvas.json` you got from somewhere else, is cleaned before it is shown: scripts, forms, embedded pages, remote images and layout tricks are removed.
 - Attached files: PDFs, plain text and common images open in a new tab. Anything else, such as a saved web page or an SVG, is downloaded instead of opened, because opened from here it would run as part of this app and could read your folders.
+- **Without a folder:** choose **Start without a folder** and the workspace is kept in this browser's private storage, on this device only. Clearing the browser's data deletes it. Click the workspace name and choose **Copy to a folder…** to take a copy that opens as a normal workspace; browsers that can't write to folders download it as a `.zip` instead.
 - Undo history keeps up to 100 steps, fewer on very large canvases so it stays within about 100 MB of memory.
 
 ## Coming from v1
