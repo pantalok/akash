@@ -289,8 +289,8 @@ Selecting a note shows a bar for tags, fonts and colors. If the Mac Dock or the 
 
 Pasting a long text shapes the note to your screen: a comfortable column first, then a wider one, then two or three columns. If it still can't fit, it becomes a screen-high page: scroll over it to read.
 
-- Right-click a note and choose **Best fit for reading** to do the same for any note, for example tall ones from v1.
-- Right-click and pick 1, 2 or 3 **Columns** to choose yourself.
+- Right-click a note and choose **More**, then **Best fit for reading**, to do the same for any note, for example tall ones from v1.
+- Right-click, choose **More** and pick 1, 2 or 3 **Columns** to choose yourself.
 - A size you set by hand is kept.
 
 ## Follow-ups, people and marks on images

@@ -187,7 +187,7 @@ async function renderFollowView(body) {
 // Frames as the table of contents for a canvas
 function renderFramesView(body, items) {
   const pos = (a, b) => a.y - b.y || a.x - b.x, frames = items.filter(i => i.type === 'frame').sort(pos), used = new Set();
-  if (!frames.length) { body.appendChild(el_('div', 'sb-empty', 'Frames are the chapters of a canvas. Select some notes, right-click and choose “Put in a frame”, then give it a name.')); return; }
+  if (!frames.length) { body.appendChild(el_('div', 'sb-empty', 'Frames are the chapters of a canvas. Select some notes, right-click and choose Arrange, then “Put in a frame”, and give it a name.')); return; }
   frames.forEach(f => { const kids = frameContents(f).filter(i => i.type !== 'frame').sort(pos), list = sbGroup(body, 'frame:' + f.id, f.title || 'Untitled frame', kids.length), head = list.previousSibling, go = el_('button', 'sb-group-focus', '→'); go.title = 'Go to this frame'; go.onclick = (e) => { e.stopPropagation(); pushNavHistory(); selectItem(f.id); zoomToSelection([f]); }; head.appendChild(go); kids.forEach(i => used.add(i.id)); sbRows(list, kids, 'frame:' + f.id); });
   const loose = items.filter(i => i.type !== 'frame' && !used.has(i.id)).sort(pos); if (loose.length) { const l = sbGroup(body, 'frame:none', 'Not in a frame', loose.length); sbRows(l, loose, 'frame:none'); }
 }
