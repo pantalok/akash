@@ -406,6 +406,24 @@ sh tools/akash-watch.sh /path/to/workspace
 - The plan is read when the folder is opened, and within about 15 seconds while it is open. What was made, and what could not be (a picture that is not there, an entry the app did not understand), is written to `agent/events/` as `build-used`.
 - Notes understand Markdown tables, in a plan, in a reply and when you paste: rows written as `| a | b |` with a `| --- | --- |` line under the headings.
 
+**The app from the web, the agent on your computer.** The app at <https://pantalok.github.io/akash/> is only a page. It has no server and no API, and the agent never talks to it: the two meet in the folder. The agent runs on your computer and writes ordinary files into a folder on your disk. When you open that folder, the page reads them through the browser's folder access, the same way it reads your notes, and nothing is sent anywhere. So it makes no difference whether the page came from the web or from `index.html` on disk.
+
+To get a canvas from a prompt:
+
+1. Start your agent in a terminal (Claude Code, Devin or another one) and say what to build and where, for example:
+
+   ```
+   Build an Ak@sh canvas from ~/notes/trip.md in the new folder ~/canvases/trip.
+   The format is the section "Building a canvas" in
+   https://raw.githubusercontent.com/pantalok/akash/main/js/agent.js
+   Write agent/build.json, put pictures into images/, and do not write canvas.json.
+   ```
+
+2. In the app press `Cmd/Ctrl + O` and choose that folder. The canvas is built as it opens.
+3. To change it, ask the agent again. It writes the plan with a new `id` and `"replace": true`, and the open canvas shows the new version within about 15 seconds.
+
+If the canvas stays empty, look into the folder. Within a second or two of opening, the app writes `agent/README.md` there; when that file is missing, the page is an older release (reload it) or **Files for an AI agent** is off (press `?`). When it is there, the `build-used` line in `agent/events/` says what went wrong. A plan that was not used is still waiting: open the folder again and it is built.
+
 **Letting the agent change the canvas itself.** Replies and plans only add. To change what is already there (rewrite or move a note, set a priority or due date, rename a frame, join two things with an arrow, mark a picture, add to the daily log) an agent changes `canvas.json`. [`canvas-format.md`](canvas-format.md) describes the file field by field; the app also writes it into each workspace as `agent/canvas-format.md`.
 
 - **The agent may leave the hard parts out.** A note can give its text as `"markdown"` with no height, an image no size, an arrow only what it joins (`fromId`, `toId`), anything no position. When the folder is opened the app converts, measures and places what is missing and saves the complete form. Everything the app wrote itself is complete already and is not touched, so nothing changes in how you work.
