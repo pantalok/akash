@@ -51,7 +51,7 @@ Each step is a git tag, so you can get the app as it was before a feature arrive
 
 ## Keyboard and mouse
 
-Press `?` in the app for this list. `Cmd/Ctrl` means Cmd on a Mac and Ctrl on Windows or Linux; the app shows the right one for your computer.
+Press `?` in the app for this list. `Cmd/Ctrl` means Cmd on a Mac and Ctrl on Windows or Linux; the app shows the right one for your computer. To read the keys for the other kind of computer, for someone you are helping on Windows, say, click **Show them for Windows and Linux** (or **Show them for a Mac**) above the list. It changes no key, and the list is back to your own the next time you open it.
 
 **Using a mouse?** Every action works without a touchpad: the wheel moves the canvas, Ctrl + wheel zooms, and holding the middle or right button drags it. To make the plain wheel zoom, press `?` and change **Scroll wheel**.
 

@@ -7,6 +7,7 @@
    ctx: canvas = not typing · edit = inside a note · any = everywhere */
 const editable = () => selectedItems().filter(notLocked());
 const one = () => { const s = editable(); return s.length === 1 ? s[0] : null; };
+const lineKeys = (mac, dir) => mac ? ['Alt+Shift+Arrow' + dir] : ['Alt+Arrow' + dir, 'Alt+Shift+Arrow' + dir];   // moving a line: Option+arrow moves by a word on a Mac
 const CMDS = [
   { id: 'select', g: 'Tools', label: 'Select tool', keys: ['V'], run: () => setTool('select') },
   { id: 'hand', g: 'Tools', label: 'Hand tool (drag to pan)', keys: ['H'], run: () => setTool('hand') },
@@ -96,8 +97,8 @@ const CMDS = [
   { id: 'line', g: 'Writing', label: 'New line inside a bullet', keys: ['Shift+Enter'], ctx: 'edit', native: true },
   { id: 'indent', g: 'Writing', label: 'Indent', keys: ['Tab'], ctx: 'edit', run: () => Ed.indent(1) },
   { id: 'outdent', g: 'Writing', label: 'Outdent', keys: ['Shift+Tab'], ctx: 'edit', run: () => Ed.indent(-1) },
-  { id: 'moveUp', g: 'Writing', label: 'Move line up', keys: isMac ? ['Alt+Shift+ArrowUp'] : ['Alt+ArrowUp', 'Alt+Shift+ArrowUp'], ctx: 'edit', run: () => Ed.move(-1) },
-  { id: 'moveDown', g: 'Writing', label: 'Move line down', keys: isMac ? ['Alt+Shift+ArrowDown'] : ['Alt+ArrowDown', 'Alt+Shift+ArrowDown'], ctx: 'edit', run: () => Ed.move(1) },
+  { id: 'moveUp', g: 'Writing', label: 'Move line up', keys: lineKeys(isMac, 'Up'), other: lineKeys(!isMac, 'Up'), ctx: 'edit', run: () => Ed.move(-1) },
+  { id: 'moveDown', g: 'Writing', label: 'Move line down', keys: lineKeys(isMac, 'Down'), other: lineKeys(!isMac, 'Down'), ctx: 'edit', run: () => Ed.move(1) },
   { id: 'check', g: 'Writing', label: 'Tick to-do or follow-up (elsewhere: finish)', keys: ['Mod+Enter'], ctx: 'edit', run: () => { const b = Ed.cur(); if (['todo', 'ask'].includes(Ed.kind(b))) Ed.toggleCheck(b); else Ed.finish(); } },
   { id: 'bold', g: 'Writing', label: 'Bold', keys: ['Mod+B'], ctx: 'edit', run: () => Ed.fmt('bold') },
   { id: 'italic', g: 'Writing', label: 'Italic', keys: ['Mod+I'], ctx: 'edit', run: () => Ed.fmt('italic') },
@@ -128,11 +129,11 @@ function matchKey(e, combo) {
   if (/^[A-Z]$/.test(k)) return e.altKey ? e.code === 'Key' + k : e.key.toUpperCase() === k;
   return CODES[k] ? e.code === CODES[k] || (!e.shiftKey && e.key === k) : e.key === k;
 }
-function prettyKey(combo) {
+function prettyKey(combo, mac = isMac) {   // mac: whose names to use; the help sheet can show the other computer's
   if (combo.length === 1) return combo;
-  const m = isMac ? { Mod: '⌘', Shift: '⇧', Alt: '⌥', Enter: '↩', Backspace: '⌫', Delete: 'Del' } : { Mod: 'Ctrl' };
+  const m = mac ? { Mod: '⌘', Shift: '⇧', Alt: '⌥', Enter: '↩', Backspace: '⌫', Delete: 'Del' } : { Mod: 'Ctrl' };
   const names = { Escape: 'Esc', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Arrows: '← ↑ ↓ →', '-': '−', '=': '+' };
-  return combo.split('+').map(x => m[x] || names[x] || x).join(isMac ? ' ' : '+');
+  return combo.split('+').map(x => m[x] || names[x] || x).join(mac ? ' ' : '+');
 }
 /* ── Which keys are on ──
    simple = only what people know from other apps; all = every key listed in CMDS. On top of that come the
@@ -707,11 +708,11 @@ function closeOverlays() { let any = closeMenu(); ['palette', 'sheet', 'lightbox
 ['palette', 'sheet', 'lightbox'].forEach(id => { $(id).addEventListener('pointerdown', e => { if (e.target === $(id) || e.target.id === 'lb-main') closeOverlays(); }); });
 
 /* ── Shortcut sheet & settings ── */
-const mouseTable = () => { const pan = opt('drag') === 'pan', zoom = opt('wheel') === 'zoom', M = isMac ? '⌘' : 'Ctrl', A = isMac ? '⌥' : 'Alt'; return [
+const mouseTable = (mac = isMac) => { const pan = opt('drag') === 'pan', zoom = opt('wheel') === 'zoom', M = mac ? '⌘' : 'Ctrl', A = mac ? '⌥' : 'Alt'; return [
   ['New note', 'Double-click empty space'], ['Edit note at that word', 'Double-click a note'], ['Select area', pan ? 'Shift + drag' : 'Drag empty space'], ['Add to / remove from selection', `Shift or ${M} + click`], ['Pan', (pan ? 'Drag empty space, ' : '') + 'Space + drag, middle or right drag'], ...(zoom ? [['Zoom', 'Scroll wheel or pinch']] : [['Pan', 'Two-finger scroll or wheel'], ['Pan sideways', 'Shift + wheel'], ['Zoom', `Pinch or ${M} + wheel`]]),
   ['Menu', 'Right-click'], ['Duplicate', A + ' + drag'], ['Move in a straight line', 'Shift while dragging'], ['Move without snapping', M + ' while dragging'], ['Move a frame without its contents', M + ' + drag'], ['Resize image freely', 'Shift + drag corner'], ['Resize frame and its contents', A + ' + drag handle'], ['Fit note to its text', 'Double-click a handle'], ['Move note while writing', 'Drag its “Move” tab'], ['Scroll a long note', 'Scroll over it, or drag its scrollbar'], ['Back / forward', 'Side buttons'], ['Draw on an image', 'Double-click it'], ['Write in a shape', 'Double-click it'], ['Connect two things', 'Arrow tool: drag from one to the other'], ['Arrow that stays free', M + ' while drawing it'], ['Rename a tab', 'Double-click it'], ['Rename frame', 'Double-click its title'], ['Open link while writing', M + ' + click']]; };
 const MOUSE_BASICS = 8;
-let customizing = false, recording = null;
+let customizing = false, recording = null, helpMac = isMac;   // helpMac: whose keys the sheet shows, this computer's until you switch
 function comboFrom(e) {
   if (/^(Shift|Control|Alt|Meta|AltGraph|CapsLock|Dead|Process|Unidentified)$/.test(e.key)) return null;
   const altGr = !isMac && e.getModifierState('AltGraph'), mod = !altGr && (isMac ? e.metaKey || e.ctrlKey : e.ctrlKey), alt = !altGr && e.altKey; let k = e.key, shift = e.shiftKey;
@@ -731,7 +732,7 @@ window.addEventListener('keydown', async (e) => {
   if (lost.length) toast(`${prettyKey(k)} moved here from “${lost.map(o => o.label).join('”, “')}”`, 4000);
 }, true);
 function openSheet() {
-  const box = $('sheet-box'), again = $('sheet').classList.contains('visible'), top = again ? box.scrollTop : 0; if (!again) { closeOverlays(); customizing = false; recording = null; }
+  const box = $('sheet-box'), again = $('sheet').classList.contains('visible'), top = again ? box.scrollTop : 0; if (!again) { closeOverlays(); customizing = false; recording = null; helpMac = isMac; }
   box.innerHTML = '<h2>Shortcuts &amp; settings</h2>'; const set = el_('div', 'sheet-set');
   const pick = (label, opts, val, change) => { const l = el_('label', '', label + ' '), s = el_('select', 'styled'); Object.entries(opts).forEach(([v, t]) => s.append(new Option(t, v, false, val === v))); s.onchange = async () => { recording = null; await change(s.value); openSheet(); }; l.appendChild(s); set.appendChild(l); };
   const mouse = (k) => (v) => { if (!keyFile) return setSetting(k, v); return changeKeys(n => { n[k] = v; }); };
@@ -755,9 +756,12 @@ function openSheet() {
       if (c.keys.length && recording !== c) { const x = el_('button', 'sheet-x', '×'); x.title = 'No key'; x.onclick = async () => { await changeKeys(n => { n.keys[c.id] = ''; }); openSheet(); }; k.appendChild(x); }
       k.appendChild(b); const l = el_('span', '', c.label); l.title = 'Name in keys.json: ' + c.id; r.append(l, k); return r; })); });
   } else {
-    box.appendChild(el_('p', 'sheet-note', `Nothing to memorise: ${keysOf('palette') ? keysOf('palette') + ' finds any action by name, and ' : ''}right-click shows what you can do with a note.`));
-    const M = mouseTable(), m = sec('Mouse & trackpad', M.slice(0, MOUSE_BASICS)), more = el_('details', ''); more.appendChild(el_('summary', '', 'More mouse tricks')); M.slice(MOUSE_BASICS).forEach(x => more.appendChild(row(...x))); m.appendChild(more);
-    groups.forEach(g => { const rows = CMDS.filter(c => c.g === g && c.keys.length).map(c => [c.label, c.keys.map(prettyKey), true]); if (rows.length) sec(g, rows); });
+    const pk = (k) => prettyKey(k, helpMac), pal = (CMD.palette.keys || [])[0], note = el_('p', 'sheet-note', `Nothing to memorise: ${pal ? pk(pal) + ' finds any action by name, and ' : ''}right-click shows what you can do with a note. `);
+    // The same list for the other kind of computer, to read: it changes no key
+    const names = (mac) => mac ? 'a Mac' : 'Windows and Linux', sw = el_('button', 'sheet-link', 'Show them for ' + names(!helpMac)); sw.onclick = () => { helpMac = !helpMac; openSheet(); };
+    note.append(el_('span', 'sheet-os', helpMac === isMac ? `Keys are shown for ${names(helpMac)}. ` : `Keys are shown for ${names(helpMac)}; this computer uses the ones for ${names(isMac)}. `), sw); box.appendChild(note);
+    const M = mouseTable(helpMac), m = sec('Mouse & trackpad', M.slice(0, MOUSE_BASICS)), more = el_('details', ''); more.appendChild(el_('summary', '', 'More mouse tricks')); M.slice(MOUSE_BASICS).forEach(x => more.appendChild(row(...x))); m.appendChild(more);
+    groups.forEach(g => { const rows = CMDS.filter(c => c.g === g && c.keys.length).map(c => [c.label, (helpMac !== isMac && c.other && !c.own ? c.other : c.keys).map(pk), true]); if (rows.length) sec(g, rows); });
     sec('Type in a note', [['Block menu', '/', true], ['Headings', ['#', '##', '###'], true], ['Bullet / numbered', ['-', '1.'], true], ['To-do', '[]', true], ['Quote / divider', ['>', '---'], true], ['Bold / italic', ['**b**', '*i*'], true], ['Code / strike', ['`c`', '~~s~~'], true], ['Follow-up', '?', true], ['Person', '@name', true], ['Tag the note', '#word', true]]);
     sec('Search filters', [['By tag', '#tag'], ['Exact phrase / exclude', '"a b"  -word'], ['Open to-dos', 'todo:open'], ['Action items', 'action:open'], ['Due', 'due:overdue · today · week'], ['Type', 'type:note · image · file · frame'], ['Date', 'recent:7d · after: · before:'], ['Person', '@name'], ['Follow-ups', 'followup:open'], ['Bookmarked', 'pinned:yes'], ['Pattern', '/regex/']]);
   }
