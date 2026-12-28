@@ -109,7 +109,7 @@ class FolderStorage {
   }
   async loadImages(items) {
     let dir; try { dir = await this.dir.getDirectoryHandle('images'); } catch (e) { return; }
-    await Promise.all(items.filter(i => i.type === 'image' && i.file).map(async i => {
+    await Promise.all(items.filter(i => i.type === 'image' && i.file && !this.urlCache.has(i.file)).map(async i => {
       try { this.urlCache.set(i.file, URL.createObjectURL(await (await dir.getFileHandle(i.file)).getFile())); }
       catch (e) { console.warn('Missing image:', i.file); }
     }));
@@ -291,6 +291,7 @@ async function bootCanvas(next, proj) {
       doc = JSON.parse(await (await next.readFrom('backups', backups[0])).text());
     } catch (e2) { toast('That backup could not be opened either: ' + e2.message, 6000); return false; }
   }
+  const fix = await completeDoc(doc, next);   // a canvas.json written by an agent may leave sizes, positions and note HTML to the app
   await next.loadImages(docItems(doc));
   // Everything is loaded: swap over in one step so nothing from the old canvas can be saved into the new folder
   Share.reset();   // a shared session ends with the workspace it was started in
@@ -309,8 +310,8 @@ async function bootCanvas(next, proj) {
   hubUI.classList.remove('visible'); appUI.style.display = 'block';
   $('workspace-name').textContent = next.dir.name; $('workspace-name').title = next.dir.name;
   document.title = 'Ak@sh — ' + next.dir.name; setSaveStatus('saved');
-  const named = nameImages(true);   // images from before they had names get one now
-  renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next); if (named) scheduleSave(); Agent.boot();
+  const named = nameImages(true), filled = finishDoc(fix);   // images from before they had names get one now
+  renderAll(); renderTabs(); updateNavButtons(); keyFile = null; loadKeyFile(next); if (named || filled) scheduleSave(); Agent.boot();
   next.dailyBackup().catch(e => console.warn('Backup skipped:', e));
   indexCurrentWorkspace().then(reindexAll).catch(() => {});
   if (!localStorage.getItem('akash_v2_tour_done') && !localStorage.getItem('akash_tour_done') && !(next instanceof MemoryStorage) && !(proj && proj.sample)) setTimeout(startTour, 400);   // not over the example, which is there to be looked at

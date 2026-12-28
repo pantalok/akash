@@ -184,6 +184,7 @@ function noteToText(root, md) {
     else if (t === 'BLOCKQUOTE') out.push(own(b).split('\n').map(x => (md ? '> ' : '') + x).join('\n'));
     else if (t === 'PRE') out.push(md ? '```\n' + b.textContent + '\n```' : b.textContent);
     else if (t === 'HR') out.push('---');
+    else if (t === 'TABLE' && md) b.querySelectorAll('tr').forEach((r, n) => { const cells = [...r.children].map(c => [...c.childNodes].map(inline).join('').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()); out.push('| ' + cells.join(' | ') + ' |'); if (!n) out.push('|' + cells.map(() => ' --- ').join('|') + '|'); });
     else if (t === 'TABLE') b.querySelectorAll('tr').forEach(r => out.push([...r.children].map(c => c.textContent.trim()).join(' | ')));
     else out.push(own(b));
   }
@@ -200,12 +201,26 @@ function mdInline(s) {
     .replace(/(^|[^*\w])\*([^*\s][^*\n]*)\*(?!\w)/g, '$1<em>$2</em>').replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, '$1<em>$2</em>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')).join('');
 }
+// A line of a Markdown table → its cells (null when it is not one). \| is a bar inside a cell.
+const mdCells = (line) => { const m = /^\s*\|(.*)\|\s*$/.exec(line); return m ? m[1].split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim()) : null; };
+const mdRule = (cells) => !!cells && cells.every(c => /^:?-+:?$/.test(c));   // the | --- | --- | line under the headings
 function markdownToHtml(text) {
-  const root = document.createElement('div'); let stack = [], pre = null;
+  const root = document.createElement('div'); let stack = [], pre = null, table = null;
   const add = (tag, html, cls) => { const e = document.createElement(tag); e.innerHTML = html || '<br>'; if (cls) e.className = cls; root.appendChild(e); stack = []; return e; };
-  for (const raw of (text || '').replace(/\r\n?/g, '\n').split('\n')) {
-    if (/^\s*```/.test(raw)) { if (pre) pre = null; else { pre = add('pre', ' '); pre.textContent = ''; } continue; }
+  const lines = (text || '').replace(/\r\n?/g, '\n').split('\n');
+  for (let n = 0; n < lines.length; n++) {
+    const raw = lines[n];
+    if (/^\s*```/.test(raw)) { table = null; if (pre) pre = null; else { pre = add('pre', ' '); pre.textContent = ''; } continue; }
     if (pre) { pre.textContent += (pre.textContent ? '\n' : '') + raw; continue; }
+    const cells = mdCells(raw);
+    if (cells && (table || mdRule(mdCells(lines[n + 1] || '')))) {   // a table starts at a row that has the rule under it
+      if (!table) { table = add('table', ' '); table.innerHTML = '<tbody></tbody>'; table.cols = cells.length; table.head = true; }
+      if (mdRule(cells) && table.head && table.querySelector('tr')) { table.head = false; continue; }
+      const tr = document.createElement('tr'), tag = table.head ? 'th' : 'td';
+      for (let c = 0; c < Math.max(table.cols, cells.length); c++) { const td = document.createElement(tag); td.innerHTML = mdInline(cells[c] || ''); tr.appendChild(td); }
+      table.firstChild.appendChild(tr); continue;
+    }
+    table = null;
     const line = raw.replace(/\t/g, '    '); let m;
     if ((m = line.match(/^(\s*)(?:[-*+]\s+)?\[( |x|X|\?|[xX]\?)?\]\s+(.*)$/))) { const d = add('div', mdInline(m[3]), 'cb-line' + (/\?/.test(m[2] || '') ? ' q' : '') + (/x/i.test(m[2] || '') ? ' done' : '')); if (m[1].length > 1) d.dataset.indent = Math.min(4, m[1].length >> 1); continue; }
     if ((m = line.match(/^(\s*)([-*+•]|\d+[.)])\s+(.*)$/))) {
@@ -223,7 +238,7 @@ function markdownToHtml(text) {
   }
   return root.innerHTML;
 }
-const looksLikeMarkdown = (t) => /(^|\n)\s*(#{1,6}\s\S|[-*+•]\s\S|\d+[.)]\s\S|>\s\S|\[[ xX?]{0,2}\]\s|```)/.test(t) || /\*\*[^*\n]+\*\*/.test(t) || /\[[^\]]+\]\(https?:\/\/[^\s)]+\)/.test(t);
+const looksLikeMarkdown = (t) => /(^|\n)\s*(#{1,6}\s\S|[-*+•]\s\S|\d+[.)]\s\S|>\s\S|\[[ xX?]{0,2}\]\s|```)/.test(t) || /(^|\n)\s*\|.+\|\s*\n\s*\|[\s:|-]*-[\s:|-]*\|\s*(\n|$)/.test(t) || /\*\*[^*\n]+\*\*/.test(t) || /\[[^\]]+\]\(https?:\/\/[^\s)]+\)/.test(t);
 // Pasted HTML: keep structure, drop the source's fonts and colours. Bold/italic held only in inline styles is kept as real tags.
 function cleanPastedHtml(html) {
   const d = fragment(sanitizeHtml(html));

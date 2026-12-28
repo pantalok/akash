@@ -98,7 +98,8 @@ const Ed = {
   },
   block(node) {   // the list item or top-level block holding a node
     let n = node; if (n === this.root) n = this.root.firstChild;
-    while (n && n !== this.root) { if (n.nodeName === 'LI') return n; if (n.parentNode === this.root) return isList(n) ? n.querySelector('li') : n; n = n.parentNode; }
+    while (n && n !== this.root) { if (n.nodeName === 'LI') return n; if (n.parentNode === this.root) { if (n.nodeType === 3) { const d = document.createElement('div'); n.before(d); d.appendChild(n); return d; }   // text typed straight after a table gets its own line
+      return isList(n) ? n.querySelector('li') : n; } n = n.parentNode; }
     return null;
   },
   cur() { const r = this.sel(); if (!r) return null; return r.startContainer === this.root ? this.block(this.root.childNodes[Math.min(r.startOffset, this.root.childNodes.length - 1)]) : this.block(r.startContainer); },
@@ -150,7 +151,7 @@ const Ed = {
     if (b.classList.contains('cb-line')) { b.removeAttribute('class'); b.removeAttribute('data-indent'); return b; }
     return b.tagName === 'DIV' ? b : this.retag(b, 'div', map);
   },
-  kind(b) { return !b ? 'div' : b.tagName === 'LI' ? b.parentNode.tagName.toLowerCase() : b.classList.contains('cb-line') ? (b.classList.contains('q') ? 'ask' : 'todo') : b.tagName === 'P' ? 'div' : b.tagName.toLowerCase(); },
+  kind(b) { return !b || !b.classList ? 'div' : b.tagName === 'LI' ? b.parentNode.tagName.toLowerCase() : b.classList.contains('cb-line') ? (b.classList.contains('q') ? 'ask' : 'todo') : b.tagName === 'P' ? 'div' : b.tagName.toLowerCase(); },
   setBlock(kind, toggle = true) {
     this.restoreIfLost(); const bs = this.picked().filter(b => !/^(HR|TABLE)$/.test(b.tagName)); if (!bs.length) return; this.mark();
     if (bs.every(b => this.kind(b) === kind)) { if (!toggle || kind === 'div') return; kind = 'div'; }

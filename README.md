@@ -21,7 +21,7 @@ Or open the app and click **See an example**: it builds a made-up week of notes 
 - **Follow-ups and people.** Start a line with `?` to mark a question, name who to ask with `@name`, and get them all back in one list. Draw boxes, highlights and arrows on a picture to ask about one part of it. See [Follow-ups, people and marks on images](#follow-ups-people-and-marks-on-images).
 - **Tracking work.** To-dos, action items with priorities and due dates, and a daily log. See [Tracking work](#tracking-work).
 - **Search.** Across one canvas or every workspace, with filters such as `@sarah followup:open`. See [Search](#search).
-- **For a local AI agent.** Every image gets a short name, and an `agent/` folder in the workspace says in plain files what you wrote, marked and ticked, as you work. Write `@agent` to hand something over; what the agent answers comes back as notes. See [Working with a local AI agent](#working-with-a-local-ai-agent).
+- **For a local AI agent.** Every image gets a short name, and an `agent/` folder in the workspace says in plain files what you wrote, marked and ticked, as you work. Write `@agent` to hand something over; what the agent answers comes back as notes. The agent can also build a whole canvas of frames, tables and pictures from a plan it writes. See [Working with a local AI agent](#working-with-a-local-ai-agent).
 - **Small on disk.** Pasted screenshots are stored as WebP with every pixel kept, the same picture is stored once, and **Free up space** removes what nothing uses. See [Disk space](#disk-space).
 - **Your own keys.** A small set of familiar shortcuts to begin with, a command palette for everything else, and every key can be changed. See [Your own keys](#your-own-keys).
 
@@ -344,6 +344,8 @@ The app talks to no AI itself. It writes files that an agent running on your own
 | `agent/events/DATE.jsonl` | One line per change, in order: something added, changed or removed, a mark drawn, a task opened or done, something handed over. |
 | `agent/marked/NAME.jpg` | Each image that has marks, with the marks and their numbers drawn in, for a model that looks at pictures. |
 | `agent/replies.jsonl` | Written by the agent. Each line becomes a note beside what it answers, or ticks a task off. |
+| `agent/build.json` | Written by the agent. A plan for a whole canvas: frames, notes, tables and images, which the app lays out. See **Letting the agent build a canvas** below. |
+| `agent/canvas-format.md` | What `canvas.json` holds, field by field, and how an agent changes it safely. See **Letting the agent change the canvas itself** below. |
 | `agent/notes.md` | The agent's own notebook, to remember things between runs. The app never touches it. |
 
 **Names for images.** Every image gets a name that no other image has: `image-1`, `image-2` and so on. It is shown above the picture, found by search, and is how the files above refer to it. Right-click an image and choose **Rename…** to give it a better one. A box, highlight, pen line, arrow or pin drawn on an image is saved with the image it is on, its number, what you wrote and the part of the picture it covers, in fractions and in pixels.
@@ -367,15 +369,50 @@ sh tools/akash-watch.sh /path/to/workspace
 ```
 
 - It waits until you have stopped changing things for 45 seconds, runs one agent at a time, and does not start again because of the agent's own answers.
-- By default it runs Claude Code, allowed to read the folder and to write only inside `agent/`. For Devin or another agent, set `AKASH_AGENT` to the command that takes the prompt as its last argument; the comments at the top of the script show how.
+- By default it runs Claude Code, allowed to read the folder, to write inside `agent/`, and to add pictures and files for a canvas it builds to `images/` and `files/`. For Devin or another agent, set `AKASH_AGENT` to the command that takes the prompt as its last argument; the comments at the top of the script show how.
 - Without the script, start your agent in the workspace folder and tell it: "read agent/README.md and do what agent/inbox.md asks". The app also puts a short `CLAUDE.md` and `AGENTS.md` in the workspace folder once, which Claude Code and Devin read by themselves and which say the same. Files with those names that are already there are left alone, and if you delete them they are not written again.
 
 **Pointing at things, when you want to.** Select notes or images, right-click and choose **Ask the agent about this…**, and fill in what to do and the context. The request is numbered (`ask-1`, …) and names exactly what you selected. **Save and copy prompt** also copies it as a message to paste into an agent by hand.
 
 **What comes back.** The agent appends a line to `agent/replies.jsonl`, for example `{"id": "1", "re": "image-3", "note": "…", "done": true}`. Within about 15 seconds its note appears beside that item, tagged `from-agent`, and the task is ticked. Undo takes it back. Search `#from-agent` to see everything it wrote.
 
-- The agent should only write `replies.jsonl` and `notes.md`, never `canvas.json`.
-- To stop writing the files, press `?` and set **Files for an AI agent** to **Off**. An `agent/` folder that exists is left as it is; delete it if you don't want it.
+- In a background run the agent writes only `replies.jsonl`, `notes.md` and, when it builds a canvas, `build.json`. It changes `canvas.json` only when you ask it to: see below.
+**Letting the agent build a canvas.** A reply is one note. For a whole canvas (a cheat sheet, a summary of a pile of documents, a page per topic) the agent writes a plan, `agent/build.json`, and puts its pictures into `images/`. The plan says what belongs together; the app places it, measuring every note in the fonts on your screen, so nothing overlaps and the agent never guesses a size.
+
+```json
+{ "id": "cheatsheets-1",
+  "tabs": [ { "name": "Cheat sheets", "replace": true, "layout": { "col": [
+    { "note": "# Cheat sheets\nShortcuts worth remembering.", "width": 420 },
+    { "row": [
+      { "frame": "Finder", "color": "sky", "in": { "col": [
+        { "note": "| Keys | What it does |\n| --- | --- |\n| **⌥⌘C** | Copy the path |", "width": "auto" },
+        { "image": "finder-path.png", "width": 420, "caption": "Where the path bar is" } ] } },
+      { "frame": "Terminal", "color": "sage", "in": { "noteFile": "agent/build/terminal.md", "width": 640 } }
+    ], "gap": 48 } ] } } ] }
+```
+
+| In a layout | What it makes |
+|---|---|
+| `row`, `col`, `grid` (with `cols`) | Things side by side, under each other, or in columns. `gap` sets the space between them. |
+| `frame`, with `color` and `in` | A titled, coloured area around what is inside. Frames are the table of contents in the Outline. |
+| `note` or `noteFile` | A note from Markdown, written in the plan or kept in a file of the workspace. `width` in pixels or `"auto"`, `color`, `tags`. |
+| `image` | A picture from `images/`, with `width`, `caption` and `name`. |
+| `file` | A file from `files/`. |
+| `space` | Empty room. |
+
+- **A new workspace.** The agent makes a folder with `agent/build.json` and `images/`, and you open that folder in Ak@sh: the canvas is built as it opens, and `canvas.json` is written from then on. To have an agent make one, give it the section "Building a canvas" of `agent/README.md` from any workspace (the same text is in `js/agent.js`).
+- **In a workspace you already use.** `name` picks a tab, or makes a new one. What a plan builds is added below what is there; nothing of yours is moved or removed.
+- **A new version.** A plan is used once, by its `id`. A plan with a new `id` and `"replace": true` takes away what earlier plans built on that tab and puts the new version in the same place, so a canvas made from a file can be made again when the file changes. Notes you added yourself stay; changes you made inside built notes do not. Undo brings the old version back.
+- The plan is read when the folder is opened, and within about 15 seconds while it is open. What was made, and what could not be (a picture that is not there, an entry the app did not understand), is written to `agent/events/` as `build-used`.
+- Notes understand Markdown tables, in a plan, in a reply and when you paste: rows written as `| a | b |` with a `| --- | --- |` line under the headings.
+
+**Letting the agent change the canvas itself.** Replies and plans only add. To change what is already there (rewrite or move a note, set a priority or due date, rename a frame, join two things with an arrow, mark a picture, add to the daily log) an agent changes `canvas.json`. [`canvas-format.md`](canvas-format.md) describes the file field by field; the app also writes it into each workspace as `agent/canvas-format.md`.
+
+- **The agent may leave the hard parts out.** A note can give its text as `"markdown"` with no height, an image no size, an arrow only what it joins (`fromId`, `toId`), anything no position. When the folder is opened the app converts, measures and places what is missing and saves the complete form. Everything the app wrote itself is complete already and is not touched, so nothing changes in how you work.
+- **While the folder is open.** The app looks at `canvas.json` about every 15 seconds. If you have no unsaved change, it shows the new version. If you do, it asks which version to keep, as it does for a synced drive, and puts the other into `backups/`. The agent is told to copy `canvas.json` into `backups/` before it changes anything.
+- **When to use which.** Replies and plans are safe while you write, so background runs (`tools/akash-watch.sh`) use only those. Changing `canvas.json` is for when you ask an agent for such a change.
+
+- To stop writing the files, press `?` and set **Files for an AI agent** to **Off**. Plans and replies are then not read either. An `agent/` folder that exists is left as it is; delete it if you don't want it.
 - A shared whiteboard is never written to these files.
 
 ## Disk space
@@ -465,7 +502,9 @@ No build step and nothing to install. `index.html` holds the page and loads the 
 | `js/share.js` | Sharing a whiteboard with one other person |
 | `js/sample.js` | The example workspaces behind "See an example", and the demo whiteboard for sharing |
 | `js/agent.js` | Names for images, and the `agent/` folder: manifest, brief, inbox, events, marked images, replies |
+| `js/build.js` | Canvases an agent builds: turns the plan in `agent/build.json` into frames, notes and images, and completes a `canvas.json` an agent wrote |
+| `canvas-format.md` | The description of `canvas.json` for agents (a copy of the text in `js/build.js`) |
 | `tools/akash-watch.sh` | Optional: watches a workspace folder and starts your AI agent when there is something for it |
 | `js/panels.js` | Outline, daily log, search, tour, start-up |
 
-The ten scripts are plain scripts loaded in that order, and they share their top-level names. `index.html` loads them with a `?v=` marker that is changed with every release, so a browser never runs a new page with old cached scripts. The page itself may still be an old copy for about ten minutes after an update; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new one at once.
+The eleven scripts are plain scripts loaded in that order, and they share their top-level names. `index.html` loads them with a `?v=` marker that is changed with every release, so a browser never runs a new page with old cached scripts. The page itself may still be an old copy for about ten minutes after an update; a hard refresh (`Ctrl+Shift+R`, `Cmd+Shift+R` on Mac) loads the new one at once.
