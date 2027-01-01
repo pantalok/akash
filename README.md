@@ -27,7 +27,7 @@ Or open the app and click **See an example**: it builds a made-up week of notes 
 
 **New: whiteboards**
 
-- **Tabs.** A workspace can hold several whiteboards next to its notes, each with its own view and undo history.
+- **Tabs.** A workspace can hold several tabs, one for each chapter or side of a project, each with its own view and undo history. Any tab can be a whiteboard.
 - **Drawing tools.** Rectangles, ellipses, diamonds, cylinders, lines, a pen and an eraser. Arrows join to what they touch and follow it when it moves. See [Tabs and whiteboards](#tabs-and-whiteboards).
 
 **New: working together (beta)**
@@ -86,6 +86,7 @@ On keyboards with an AltGr key, AltGr always types its character. If `Ctrl + Alt
 | Arrow that stays free | Cmd/Ctrl while drawing it |
 | Square or circle, straight line | Shift while drawing |
 | Rename a tab | Double-click it |
+| Move a tab | Drag it along the strip |
 | Open link while writing | Cmd/Ctrl + click |
 | Menu | Right-click |
 
@@ -114,6 +115,8 @@ Only familiar shortcuts are on to begin with. There is nothing else to learn: `C
 | Search all workspaces | `Cmd/Ctrl + Shift + F` |
 | Back | `Alt + ←` |
 | Forward | `Alt + →` |
+| Next / previous tab | `Alt + ]` / `Alt + [` |
+| Go to tab 1 to 9 | `Alt + 1` … `Alt + 9` |
 | Open or create a workspace folder… | `Cmd/Ctrl + O` |
 | Shortcuts & settings | `?` |
 | Save now (it also saves by itself) | `Cmd/Ctrl + S` |
@@ -147,8 +150,9 @@ Press `?` and set **Shortcuts** to **All** to turn these on. Single letters work
 | Draw a plain line | none | `straight` |
 | Pen (draw freely) | `B` | `pen` |
 | Eraser (shapes, pen strokes, lines and arrows) | `E` | `eraser` |
-| Next / previous tab | `Alt + ]` / `Alt + [` | `nextTab` / `prevTab` |
-| New whiteboard tab | none | `newTab` |
+| New tab | none | `newTab` |
+| Rename this tab | none | `renameTab` |
+| Move to another tab… | none | `moveToTab` |
 | Bring to front | `]` | `front` |
 | Send to back | `[` | `back` |
 | Frame the selection | `Cmd/Ctrl + Alt + G` | `frameSel` |
@@ -222,9 +226,12 @@ To keep them in a file instead, choose **Save them as keys.json in this folder**
 
 ## Tabs and whiteboards
 
-A workspace can have several tabs. The first one, **Notes**, is the canvas you already have. Click **+** beside it in the top bar for a whiteboard: an empty canvas of its own, with its own view and its own undo history.
+A workspace can have several tabs, for instance one for each chapter or side of a project. The first one, **Notes**, is the canvas you already have. Click **+** beside it in the top bar for another: an empty canvas of its own, with its own view and its own undo history. Type its name straight away and press Enter. Every tab takes notes, pictures and drawings alike.
 
-- Double-click a tab to rename it. Right-click it to duplicate, move or delete it. A deleted tab is copied to `backups/` first; **File → Restore a backup…** brings it back.
+- **Switch** with a click, with `Alt + 1` to `Alt + 9` for the first nine tabs, or with `Alt + ]` and `Alt + [` for the next and the previous one. The command palette finds a tab by its name, and Back returns to the tab you came from. Each tab stays where you left it.
+- **Rename** a tab with a double-click: the name is typed in the tab itself. Enter keeps it, Esc leaves it as it was. The Notes tab can be renamed too.
+- **Move** a tab by dragging it along the strip; the first tab stays first. Right-click a tab to duplicate, move or delete it. A deleted tab is copied to `backups/` first; **File → Restore a backup…** brings it back.
+- **Move things to another tab**: right-click what you selected, then **More → Move to tab**, and pick a tab or **A new tab**. They land below what is already there and keep their ids, so links to them still arrive. Undo on the tab they left brings them back. Arrows to things that stayed behind are let go.
 - The strip on the left edge holds the tools, and they work on every tab: select, hand, note, rectangle, ellipse, diamond, cylinder, arrow, line, pen, eraser and frame.
 - **Shapes**: drag to draw, or click for a standard size, then type the label. Enter finishes, Shift + Enter starts a new line. Double-click a shape to change its label. A box drawn around other things goes underneath them.
 - **Arrows**: start or end the drag on a note, picture, file or shape and that end is joined to it, and follows it when it moves. Drag an end of a selected arrow to join it somewhere else. Hold Cmd/Ctrl to leave an end free.

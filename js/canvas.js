@@ -446,6 +446,6 @@ function pushUndo(snap = snapshot()) {
 function timeTravel(from, to) {
   Ed.finish(); const now = snapshot(); let s; do { s = from.pop(); } while (s === now && from.length);
   if (!s || s === now) { toast('Nothing to ' + (from === undoStack ? 'undo' : 'redo'), 1200); return; }
-  to.push(now); const keep = [...state.selectedIds]; state.items = JSON.parse(s); state.selectedIds = new Set(keep.filter(byId)); renderAll(); scheduleSave();
+  to.push(now); const keep = [...state.selectedIds]; state.items = uniqueIds(JSON.parse(s)); state.selectedIds = new Set(keep.filter(byId)); renderAll(); scheduleSave();
 }
 const performUndo = () => timeTravel(undoStack, redoStack), performRedo = () => timeTravel(redoStack, undoStack);

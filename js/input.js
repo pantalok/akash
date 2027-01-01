@@ -73,7 +73,10 @@ const CMDS = [
   { id: 'findAll', g: 'Find & go', label: 'Search all workspaces', keys: ['Mod+Shift+F'], ctx: 'any', run: () => openSearch(true) },
   { id: 'goBack', g: 'Find & go', label: 'Back', keys: ['Alt+ArrowLeft'], run: () => navGo(-1) },
   { id: 'goFwd', g: 'Find & go', label: 'Forward', keys: ['Alt+ArrowRight'], run: () => navGo(1) },
-  { id: 'newTab', g: 'Find & go', label: 'New whiteboard tab', run: () => addBoard() },
+  { id: 'newTab', g: 'Find & go', label: 'New tab', run: () => newTab() },
+  { id: 'renameTab', g: 'Find & go', label: 'Rename this tab', run: () => editTabName(curBoard()) },
+  { id: 'goTab', g: 'Find & go', label: 'Go to tab 1 to 9', keys: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'Alt+' + n), range: true, hidden: true, run: () => goBoard(+lastHit.slice(-1) - 1) },
+  { id: 'moveToTab', g: 'Organize', label: 'Move to another tab…', need: 1, run: () => { const s = editable(); if (Share.on && curBoard().temp) { toast('Copy and paste takes things out of a shared whiteboard', 2600); return; } openMenu(mousePos.x, mousePos.y, sendEntries(s)); menuEl.querySelector('button').focus(); } },
   { id: 'nextTab', g: 'Find & go', label: 'Next tab', keys: ['Alt+]'], run: () => stepBoard(1) },
   { id: 'prevTab', g: 'Find & go', label: 'Previous tab', keys: ['Alt+['], run: () => stepBoard(-1) },
   { id: 'open', g: 'Find & go', label: 'Open or create a workspace folder…', keys: ['Mod+O'], run: pickFolder },
@@ -139,7 +142,7 @@ function prettyKey(combo, mac = isMac) {   // mac: whose names to use; the help 
    simple = only what people know from other apps; all = every key listed in CMDS. On top of that come the
    user's own keys: from keys.json in the workspace folder if there is one, otherwise from this browser. */
 const SIMPLE = { note: ['N'], find: ['Mod+F'] };
-'undo redo duplicate delete selectAll edit zoomIn zoomOut zoom100 palette findAll goBack goFwd open help save indent outdent moveUp moveDown bold italic underline link'.split(' ').forEach(id => { SIMPLE[id] = CMD[id].keys; });
+'undo redo duplicate delete selectAll edit zoomIn zoomOut zoom100 palette findAll goBack goFwd nextTab prevTab goTab open help save indent outdent moveUp moveDown bold italic underline link'.split(' ').forEach(id => { SIMPLE[id] = CMD[id].keys; });
 CMDS.forEach(c => { c.all = c.keys || []; c.fixed = !!c.native || c.id === 'finish'; });
 const keySource = () => keyFile || { preset: settings.keys, keys: settings.custom };
 const sameMode = (a, b) => { const x = a.ctx || 'canvas', y = b.ctx || 'canvas'; return x === y || x === 'any' || y === 'any'; };
@@ -203,7 +206,7 @@ const keysOf = (id) => (CMD[id].keys || []).length ? prettyKey(CMD[id].keys[0]) 
 function runCmd(id) { const c = CMD[id]; if (!c || !c.run) return; if (c.need && !editable().length) { toast('Select something first', 1400); return; } c.run(); }
 const isEditingField = () => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
 
-let spaceDown = false, lastNudge = 0, noNativeMenu = 0;
+let spaceDown = false, lastNudge = 0, noNativeMenu = 0, lastHit = '';   // lastHit: the key that started the command now running
 window.addEventListener('keydown', (e) => {
   if (e.isComposing || $('modal-backdrop').classList.contains('visible')) return;
   if (tourOverlay.classList.contains('visible')) { if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); nextTourStep(); } else if (e.key === 'ArrowLeft') prevTourStep(); return; }
@@ -234,7 +237,7 @@ window.addEventListener('keydown', (e) => {
     if (ctx === 'any' && (typing || field) && !hit.includes('Mod')) continue; if (field && (c.id === 'undo' || c.id === 'redo')) return;
     if (c.need && !editable().length) { if (['delete', 'edit'].includes(c.id)) return; e.preventDefault(); toast('Select something first', 1200); return; }
     if (e.repeat && !['undo', 'redo', 'zoomIn', 'zoomOut', 'indent', 'outdent', 'moveUp', 'moveDown'].includes(c.id)) { e.preventDefault(); return; }
-    e.preventDefault(); c.run(); return;
+    e.preventDefault(); lastHit = hit; c.run(); return;
   }
   if (typing || field) return;
   if (e.code === 'Space') { if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur(); e.preventDefault(); if (!spaceDown) { spaceDown = true; updateCursor(); } return; }
@@ -668,7 +671,7 @@ function itemMenu(x, y, item) {
   let cols = null; if (texts.length) { cols = el_('div', 'cols'); cols.appendChild(el_('span', '', 'Columns')); [1, 2, 3].forEach(k => { const b = el_('button', 'fmt-btn' + (texts.every(i => (i.cols || 1) === k) ? ' active' : ''), k); b.onclick = () => { closeMenu(); setColumns(texts, k); }; cols.appendChild(b); }); }
   const arranging = [...[['grid', 'Arrange in a grid'], ['row', 'Arrange in a row'], ['column', 'Stack in a column'], ['left', 'Align left edges'], ['top', 'Align top edges']].map(([k, label]) => ({ label, run: () => arrange(s, k) })), { label: 'Scale together', run: () => enterScaleMode(s) }, '-', { cmd: 'frameSel', label: 'Put in a frame' }];
   const rest = [solo && { cmd: 'copyLink', label: 'Copy link' }, { cmd: 'pin', label: s.every(i => i.pinned) ? 'Remove bookmark' : 'Bookmark' }, texts.length && { cmd: 'collapse', label: texts.every(i => i.collapsed) ? 'Expand' : 'Collapse' }, texts.length && { cmd: 'bestFit', label: 'Best fit for reading' }, cols && { node: cols }, '-',
-    solo && { cmd: 'frameSel', label: 'Put in a frame' }, { cmd: 'front' }, { cmd: 'back' }, { cmd: 'lock' }, '-', { cmd: 'fitSel' }, texts.length && { label: 'Export as Markdown', run: () => exportMarkdown(texts) }];
+    solo && { cmd: 'frameSel', label: 'Put in a frame' }, { cmd: 'front' }, { cmd: 'back' }, { cmd: 'lock' }, !(Share.on && curBoard().temp) && { label: 'Move to tab', hint: '▸', run: () => subMenu(sendEntries(s)) }, '-', { cmd: 'fitSel' }, texts.length && { label: 'Export as Markdown', run: () => exportMarkdown(texts) }];
   openMenu(x, y, [solo && solo.type === 'image' && { label: byId(solo.noteItemId) ? 'Open its note' : 'Write a note for this image', hint: keysOf('edit'), run: () => imageNote(solo) }, solo && solo.type === 'image' && { cmd: 'annotate', label: 'Draw on it…' }, solo && solo.type === 'image' && { cmd: 'renameImage', label: 'Rename “' + (solo.name || 'image') + '”…' }, solo && solo.type !== 'image' && !isInk(solo) && { cmd: 'edit', label: { text: 'Edit', frame: 'Rename', file: 'Open', canvaslink: 'Follow link', shape: 'Edit text' }[solo.type] }, '-',
     { cmd: 'cut' }, { cmd: 'copy' }, { cmd: 'duplicate' }, '-', { cmd: 'tags' }, { cmd: 'action', label: s.every(isActionItem) ? 'Remove action tag' : 'Mark as action' }, { cmd: 'followUp', label: s.every(i => hasTag(i, 'followup')) ? 'Remove follow-up' : 'Follow up' }, s.some(i => isActionItem(i) || hasTag(i, 'followup')) && { cmd: 'doneTag', label: s.every(isActionDone) ? 'Mark as open' : 'Mark as done' }, { cmd: 'due' }, solo && isAsk(solo) ? { cmd: 'askCopy', label: 'Copy prompt for the agent' } : { cmd: 'askAgent', label: many ? 'Ask the agent about these…' : 'Ask the agent about this…' }, !isInk(item) && !(solo && isAsk(solo)) && { cmd: 'toAgent', label: s.every(i => hasTag(i, '@agent')) ? 'Take back from the agent' : 'Hand to the agent' }, sw && { node: sw }, '-',
     many && { label: 'Arrange', hint: '▸', run: () => subMenu(arranging) }, { label: 'More', hint: '▸', run: () => subMenu(rest) }, '-', { cmd: 'delete', danger: true }]);
@@ -710,7 +713,7 @@ function closeOverlays() { let any = closeMenu(); ['palette', 'sheet', 'lightbox
 /* ── Shortcut sheet & settings ── */
 const mouseTable = (mac = isMac) => { const pan = opt('drag') === 'pan', zoom = opt('wheel') === 'zoom', M = mac ? '⌘' : 'Ctrl', A = mac ? '⌥' : 'Alt'; return [
   ['New note', 'Double-click empty space'], ['Edit note at that word', 'Double-click a note'], ['Select area', pan ? 'Shift + drag' : 'Drag empty space'], ['Add to / remove from selection', `Shift or ${M} + click`], ['Pan', (pan ? 'Drag empty space, ' : '') + 'Space + drag, middle or right drag'], ...(zoom ? [['Zoom', 'Scroll wheel or pinch']] : [['Pan', 'Two-finger scroll or wheel'], ['Pan sideways', 'Shift + wheel'], ['Zoom', `Pinch or ${M} + wheel`]]),
-  ['Menu', 'Right-click'], ['Duplicate', A + ' + drag'], ['Move in a straight line', 'Shift while dragging'], ['Move without snapping', M + ' while dragging'], ['Move a frame without its contents', M + ' + drag'], ['Resize image freely', 'Shift + drag corner'], ['Resize frame and its contents', A + ' + drag handle'], ['Fit note to its text', 'Double-click a handle'], ['Move note while writing', 'Drag its “Move” tab'], ['Scroll a long note', 'Scroll over it, or drag its scrollbar'], ['Back / forward', 'Side buttons'], ['Draw on an image', 'Double-click it'], ['Write in a shape', 'Double-click it'], ['Connect two things', 'Arrow tool: drag from one to the other'], ['Arrow that stays free', M + ' while drawing it'], ['Rename a tab', 'Double-click it'], ['Rename frame', 'Double-click its title'], ['Open link while writing', M + ' + click']]; };
+  ['Menu', 'Right-click'], ['Duplicate', A + ' + drag'], ['Move in a straight line', 'Shift while dragging'], ['Move without snapping', M + ' while dragging'], ['Move a frame without its contents', M + ' + drag'], ['Resize image freely', 'Shift + drag corner'], ['Resize frame and its contents', A + ' + drag handle'], ['Fit note to its text', 'Double-click a handle'], ['Move note while writing', 'Drag its “Move” tab'], ['Scroll a long note', 'Scroll over it, or drag its scrollbar'], ['Back / forward', 'Side buttons'], ['Draw on an image', 'Double-click it'], ['Write in a shape', 'Double-click it'], ['Connect two things', 'Arrow tool: drag from one to the other'], ['Arrow that stays free', M + ' while drawing it'], ['Rename a tab', 'Double-click it'], ['Move a tab', 'Drag it along the strip'], ['Rename frame', 'Double-click its title'], ['Open link while writing', M + ' + click']]; };
 const MOUSE_BASICS = 8;
 let customizing = false, recording = null, helpMac = isMac;   // helpMac: whose keys the sheet shows, this computer's until you switch
 function comboFrom(e) {
@@ -761,7 +764,7 @@ function openSheet() {
     const names = (mac) => mac ? 'a Mac' : 'Windows and Linux', sw = el_('button', 'sheet-link', 'Show them for ' + names(!helpMac)); sw.onclick = () => { helpMac = !helpMac; openSheet(); };
     note.append(el_('span', 'sheet-os', helpMac === isMac ? `Keys are shown for ${names(helpMac)}. ` : `Keys are shown for ${names(helpMac)}; this computer uses the ones for ${names(isMac)}. `), sw); box.appendChild(note);
     const M = mouseTable(helpMac), m = sec('Mouse & trackpad', M.slice(0, MOUSE_BASICS)), more = el_('details', ''); more.appendChild(el_('summary', '', 'More mouse tricks')); M.slice(MOUSE_BASICS).forEach(x => more.appendChild(row(...x))); m.appendChild(more);
-    groups.forEach(g => { const rows = CMDS.filter(c => c.g === g && c.keys.length).map(c => [c.label, (helpMac !== isMac && c.other && !c.own ? c.other : c.keys).map(pk), true]); if (rows.length) sec(g, rows); });
+    groups.forEach(g => { const rows = CMDS.filter(c => c.g === g && c.keys.length).map(c => [c.label, c.range && c.keys.length > 1 ? [pk(c.keys[0]) + ' … ' + pk(c.keys[c.keys.length - 1])] : (helpMac !== isMac && c.other && !c.own ? c.other : c.keys).map(pk), true]); if (rows.length) sec(g, rows); });
     sec('Type in a note', [['Block menu', '/', true], ['Headings', ['#', '##', '###'], true], ['Bullet / numbered', ['-', '1.'], true], ['To-do', '[]', true], ['Quote / divider', ['>', '---'], true], ['Bold / italic', ['**b**', '*i*'], true], ['Code / strike', ['`c`', '~~s~~'], true], ['Follow-up', '?', true], ['Person', '@name', true], ['Tag the note', '#word', true]]);
     sec('Search filters', [['By tag', '#tag'], ['Exact phrase / exclude', '"a b"  -word'], ['Open to-dos', 'todo:open'], ['Action items', 'action:open'], ['Due', 'due:overdue · today · week'], ['Type', 'type:note · image · file · frame'], ['Date', 'recent:7d · after: · before:'], ['Person', '@name'], ['Follow-ups', 'followup:open'], ['Bookmarked', 'pinned:yes'], ['Pattern', '/regex/']]);
   }

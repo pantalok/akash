@@ -498,6 +498,8 @@
   #tabs { max-width: min(46vw, 620px); overflow-x: auto; scrollbar-width: none; gap: 2px; } #tabs::-webkit-scrollbar { display: none; }
   .tab { flex-shrink: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; background: transparent; border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
   .tab:hover { background: rgba(27,26,23,0.05); color: var(--ink); } .tab.active { background: var(--ink); color: var(--bg); font-weight: 500; } .tab.add { padding: 7px 11px; font-size: 16px; line-height: 1; color: var(--ink-faint); }
+  .tab.editing { display: inline-flex; max-width: none; padding: 4px 8px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent); cursor: text; } .tab.editing input { border: none; outline: none; background: transparent; padding: 3px 2px; font: inherit; font-weight: 500; color: var(--ink); min-width: 0; }
+  .tab.drop-before { box-shadow: inset 3px 0 0 var(--accent); } .tab.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
   .tab:focus-visible, #toolstrip .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   /* Tool strip on the left edge */

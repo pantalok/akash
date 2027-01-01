@@ -6,17 +6,38 @@
 /* ── Tabs of a workspace ──
    Every tab is a canvas of its own with its own view and undo history. They are all saved in canvas.json (see docText in core.js). */
 const newBoard = (o) => ({ id: 'b_' + uid(), name: 'Whiteboard', items: [], pan: { x: 0, y: 0 }, zoom: 1, undo: [], redo: [], ...o });
+let tabDrag = null;   // the tab being dragged to a new place
 function renderTabs() {
   const box = $('tabs'); box.innerHTML = '';
-  syncBoard().forEach(b => {
-    const t = el_('button', 'tab' + (b.id === boardId ? ' active' : '') + (b.temp && Share.on ? ' shared' : ''), b.name); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', b.id === boardId); t.title = b.name + ' · double-click to rename, right-click for more';
-    t.onclick = (e) => { if (e.detail > 1) { renameBoard(b); return; } if (b.id !== boardId) { pushNavHistory(); switchBoard(b.id); } };
+  const mark = (t, side) => { box.querySelectorAll('.drop-before, .drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after')); if (t) t.classList.add(side); };
+  syncBoard().forEach((b, n) => {
+    const t = el_('button', 'tab' + (b.id === boardId ? ' active' : '') + (b.temp && Share.on ? ' shared' : ''), b.name); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', b.id === boardId); t.dataset.id = b.id;
+    const key = n < 9 && (CMD.goTab.keys || [])[n]; t.title = b.name + (key ? ' (' + prettyKey(key) + ')' : '') + ' · double-click to rename, drag to move, right-click for more';
+    t.onclick = (e) => { if (e.detail > 1) { editTabName(b); return; } if (b.id !== boardId) { pushNavHistory(); switchBoard(b.id); } };
     t.oncontextmenu = (e) => { e.preventDefault(); tabMenu(e.clientX, e.clientY, b); };
+    // Drag a tab along the strip to move it. The first tab stays first: it is the one older copies of the app open.
+    t.draggable = n > 0;
+    t.ondragstart = (e) => { tabDrag = b; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.name); };
+    t.ondragend = () => { tabDrag = null; mark(null); };
+    t.ondragover = (e) => { if (!tabDrag || !boards.includes(tabDrag)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); mark(t, n > 0 && e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after'); };
+    t.ondrop = (e) => { if (!tabDrag) return; e.preventDefault(); const d = tabDrag, after = t.classList.contains('drop-after'); tabDrag = null; if (d === b || !boards.includes(d)) { mark(null); return; }
+      boards.splice(boards.indexOf(d), 1); boards.splice(boards.indexOf(b) + (after ? 1 : 0), 0, d); renderTabs(); scheduleSave(); };
     box.appendChild(t);
   });
-  const add = el_('button', 'tab add', '+'); add.title = CMD.newTab.label; add.setAttribute('aria-label', CMD.newTab.label); add.onclick = () => addBoard(); box.appendChild(add);
+  const add = el_('button', 'tab add', '+'); add.title = CMD.newTab.label; add.setAttribute('aria-label', CMD.newTab.label); add.onclick = () => newTab(); box.appendChild(add);
   document.body.classList.toggle('on-whiteboard', boardId !== 'main');   // shows the "clear this whiteboard" button
   const on = box.querySelector('.active'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+// The name of a tab is typed where it stands. Enter or a click elsewhere keeps it, Esc leaves it as it was.
+function editTabName(b) {
+  const t = [...$('tabs').querySelectorAll('.tab')].find(x => x.dataset.id === b.id); if (!t) return;
+  const box = el_('span', t.className + ' editing'), inp = el_('input'); let over = false;
+  inp.type = 'text'; inp.value = b.name; inp.maxLength = 60; inp.spellcheck = false; inp.setAttribute('aria-label', 'Name of this tab');
+  const fit = () => { inp.style.width = clamp(inp.value.length + 2, 6, 40) + 'ch'; }; fit(); inp.oninput = fit;
+  const done = (keep) => { if (over) return; over = true; const v = inp.value.trim().slice(0, 60); if (keep && v && v !== b.name && boards.includes(b)) { b.name = v; scheduleSave(); } renderTabs(); };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); done(e.key === 'Enter'); } };
+  inp.onblur = () => done(true);
+  box.appendChild(inp); t.replaceWith(box); inp.focus(); inp.select();
 }
 function switchBoard(id) {
   if (id === boardId || !boards.some(b => b.id === id)) return false;
@@ -28,17 +49,15 @@ function switchBoard(id) {
   itemElements.forEach(e => e.remove()); itemElements.clear();
   renderAll(); renderTabs(); scheduleViewSave(); return true;
 }
-function stepBoard(d) { const n = boards.length, i = boards.indexOf(curBoard()); if (n < 2) { toast('This workspace has one tab. “+” beside it adds a whiteboard.', 2600); return; } pushNavHistory(); switchBoard(boards[(i + d + n) % n].id); }
+function stepBoard(d) { const n = boards.length, i = boards.indexOf(curBoard()); if (n < 2) { toast('This workspace has one tab. “+” beside it adds another.', 2600); return; } pushNavHistory(); switchBoard(boards[(i + d + n) % n].id); }
+const goBoard = (n) => { const b = boards[n]; if (!b) { toast(boards.length < 2 ? 'This workspace has one tab. “+” beside it adds another.' : 'There is no tab ' + (n + 1), 2000); return; } if (b.id !== boardId) { pushNavHistory(); switchBoard(b.id); } };
+const freeTabName = () => { const names = new Set(boards.map(b => b.name)); let n = boards.length + 1, name; do name = 'Tab ' + n++; while (names.has(name)); return name; };
 function addBoard(src) {
-  const names = new Set(boards.map(b => b.name)); let name = src && src.name, n = boards.length;
-  if (!name) { do name = 'Whiteboard ' + n++; while (names.has(name)); }
-  const b = newBoard({ ...(src || {}), name, ...(src && src.id ? {} : { id: 'b_' + uid() }) });
+  const b = newBoard({ ...(src || {}), name: (src && src.name) || freeTabName(), ...(src && src.id ? {} : { id: 'b_' + uid() }) });
   pushNavHistory(); boards.push(b); switchBoard(b.id); scheduleSave(); return b;
 }
-async function renameBoard(b) {
-  const v = await dialog({ title: 'Rename tab', input: b.name, placeholder: 'Whiteboard', buttons: [{ label: 'Cancel', value: null }, { label: 'Rename', value: true, primary: true }] });
-  if (!v || v === b.name || !boards.includes(b)) return; b.name = v.slice(0, 60); renderTabs(); scheduleSave();
-}
+// A new tab asks for its name straight away, in the tab itself
+function newTab() { const b = addBoard(); setTimeout(() => { if (boards.includes(b) && b.id === boardId) editTabName(b); }, 60); return b; }
 function duplicateBoard(b) {
   syncBoard(); const map = new Map(b.items.map(i => [i.id, uid()]));
   const items = clone(b.items).map(c => { c.id = map.get(c.id); ['noteItemId', 'linkedImageId', 'fromId', 'toId'].forEach(k => { if (c[k]) { if (map.has(c[k])) c[k] = map.get(c[k]); else delete c[k]; } }); return c; });
@@ -63,9 +82,31 @@ async function clearBoard() {
   if (curBoard() !== b) return;
   Ed.finish(); setTool('select'); pushUndo(); state.items = []; state.selectedIds.clear(); setView({ x: 0, y: 0 }, 1, false); renderAll(); scheduleSave(); toast('Whiteboard cleared · ' + prettyKey('Mod+Z') + ' to undo');
 }
+/* Move items to another tab (to = null: to a new one). They keep their ids, so links to them still arrive.
+   Undo here brings them back; the tab they went to keeps its own undo step for their arrival. */
+const LINK_KEYS = ['noteItemId', 'linkedImageId', 'fromId', 'toId'];
+function sendToBoard(picked, to) {
+  const from = curBoard(); if (!picked.length || to === from || (to && !boards.includes(to))) return;
+  Ed.finish(); exitScaleMode(); const moving = withFrameContents(picked.filter(i => state.items.includes(i))), ids = new Set(moving.map(i => i.id)); if (!moving.length) return;
+  pushUndo(); const fresh = !to; if (fresh) { to = newBoard({ name: freeTabName() }); boards.push(to); }
+  state.items = state.items.filter(i => !ids.has(i.id));
+  state.items.forEach(i => LINK_KEYS.forEach(k => { if (ids.has(i[k])) delete i[k]; })); moving.forEach(i => LINK_KEYS.forEach(k => { if (i[k] && !ids.has(i[k])) delete i[k]; }));   // an arrow or an image's note cannot reach across tabs
+  if (to.items.length) { (to.undo = to.undo || []).push(JSON.stringify(to.items)); to.redo = []; const b = bounds(moving), tb = bounds(to.items), dx = Math.round(tb.l - b.l), dy = Math.round(tb.b + 80 - b.t); moving.forEach(i => { i.x += dx; i.y += dy; }); }   // below what is there
+  else { to.pan = { ...state.pan }; to.zoom = state.zoom; }   // an empty tab shows them where they were
+  to.items = [...to.items, ...moving]; state.selectedIds.clear(); renderAll(); renderTabs(); scheduleSave();
+  toast(`Moved ${moving.length === 1 ? '1 item' : moving.length + ' items'} to “${to.name}” · ${prettyKey('Mod+Z')} brings ${moving.length === 1 ? 'it' : 'them'} back here`, 3600);
+  if (fresh) { pushNavHistory(); switchBoard(to.id); setTimeout(() => { if (boards.includes(to) && to.id === boardId) editTabName(to); }, 60); }
+}
+const sendTargets = () => syncBoard().filter(b => b !== curBoard() && !b.temp);
+const sendEntries = (picked) => [{ header: 'Move to tab' }, ...sendTargets().map(b => ({ label: b.name, run: () => sendToBoard(picked, b) })), '-', { label: 'A new tab', run: () => sendToBoard(picked, null) }];
+// Undo can bring back items that have since been moved to another tab: those get a new id, so no two items share one
+function uniqueIds(items) {
+  const taken = new Set(boards.filter(b => b !== curBoard()).flatMap(b => b.items.map(i => i.id))), map = new Map(items.filter(i => taken.has(i.id)).map(i => [i.id, uid()])); if (!map.size) return items;
+  items.forEach(i => { LINK_KEYS.forEach(k => { if (map.has(i[k])) i[k] = map.get(i[k]); }); if (map.has(i.id)) i.id = map.get(i.id); }); return items;
+}
 function tabMenu(x, y, b) {
   const i = boards.indexOf(b);
-  openMenu(x, y, [{ label: 'Rename…', run: () => renameBoard(b) }, { label: 'Duplicate', run: () => duplicateBoard(b) }, '-', i > 1 && { label: 'Move left', run: () => moveBoard(b, -1) }, i > 0 && i < boards.length - 1 && { label: 'Move right', run: () => moveBoard(b, 1) }, '-', { cmd: 'newTab' }, b.id !== 'main' && { label: 'Clear…', run: () => { switchBoard(b.id); clearBoard(); } }, b.id !== 'main' && { label: b.temp && Share.on ? 'End shared session…' : 'Delete tab…', danger: true, run: () => deleteBoard(b) }]);
+  openMenu(x, y, [{ label: 'Rename', run: () => editTabName(b) }, { label: 'Duplicate', run: () => duplicateBoard(b) }, '-', i > 1 && { label: 'Move left', run: () => moveBoard(b, -1) }, i > 0 && i < boards.length - 1 && { label: 'Move right', run: () => moveBoard(b, 1) }, '-', { cmd: 'newTab' }, b.id !== 'main' && { label: 'Clear…', run: () => { switchBoard(b.id); clearBoard(); } }, b.id !== 'main' && { label: b.temp && Share.on ? 'End shared session…' : 'Delete tab…', danger: true, run: () => deleteBoard(b) }]);
 }
 // An item on any tab: switches to its tab first
 function findItem(id) { const b = syncBoard().find(b => b.items.some(i => i.id === id)); if (!b) return null; if (b.id !== boardId) switchBoard(b.id); return byId(id); }
